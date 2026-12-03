@@ -170,7 +170,7 @@ case "$ADDITIONAL_PACKAGES" in
     remove_feed_duplicates package/passwall-packages
     ;;
   all-sbwml)
-    ADDITIONAL_CONFIGS+=(helloworld.config passwall.config passwall2.config)
+    ADDITIONAL_CONFIGS+=(helloworld.config passwall.config passwall2.config other.config)
     git clone --depth=1 "$SBWML_REPO" package/helloworld
     git clone --depth=1 -b openwrt-21.02 "MosDNS_REPO" package/mosdns
     remove_feed_duplicates package/mosdns
