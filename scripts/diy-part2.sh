@@ -19,6 +19,7 @@ PW1_REPO="https://github.com/Openwrt-Passwall/openwrt-passwall"
 PW2_REPO="https://github.com/Openwrt-Passwall/openwrt-passwall2"
 PWP_REPO="https://github.com/Openwrt-Passwall/openwrt-passwall-packages"
 MosDNS_REPO="https://github.com/sbwml/luci-app-mosdns"
+NIKKI_REPO="https://github.com/nikkinikki-org/OpenWrt-nikki"
 
 # ---------------------------------------------------------------------------
 # Remove feed copies of packages provided by a locally cloned repo
@@ -170,8 +171,13 @@ case "$ADDITIONAL_PACKAGES" in
     replace_from_repo "$SBWML_REPO" package/passwall-packages shadowsocks-rust shadow-tls
     remove_feed_duplicates package/passwall-packages
     ;;
+  nikki)
+    ADDITIONAL_CONFIGS+=(nikki.config)
+    git clone --depth=1 "$NIKKI_REPO" package/nikki
+    remove_feed_duplicates package/nikki
+    ;;
   all-sbwml)
-    ADDITIONAL_CONFIGS+=(helloworld.config passwall.config passwall2.config other.config)
+    ADDITIONAL_CONFIGS+=(helloworld.config passwall.config passwall2.config nikki.config other.config)
     git clone --depth=1 "$SBWML_REPO" package/helloworld
     git clone --depth=1 -b v5 "MosDNS_REPO" package/mosdns
     remove_feed_duplicates package/mosdns

@@ -28,6 +28,7 @@ on:
           - 'helloworld'
           - 'passwall'
           - 'passwall2'
+          - 'nikki'
           - 'all-sbwml'
         type: choice
       LanIP:
