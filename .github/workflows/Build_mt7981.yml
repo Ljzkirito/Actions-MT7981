@@ -35,6 +35,10 @@ on:
         description: 'LAN IP Address (CIDR, e.g. 192.168.6.1/24; invalid input falls back to this default)'
         default: '192.168.6.1/24'
         type: string
+      MEMORY_512M:
+        description: '512M RAM device (patch DTS memory node from 256M to 512M)'
+        default: false
+        type: boolean
       MEMORY_SHRINK_AGGRESS:
         description: 'CONFIG_MTK_MEMORY_SHRINK_AGGRESS (For 256M device)'
         default: true
@@ -150,6 +154,22 @@ jobs:
         done < <(printf '%s\n' "${PATCHES[@]}" | LC_ALL=C sort)
 
         echo "All patches from $PATCH_DIR applied successfully."
+
+    - name: Apply 512M RAM device patch
+      if: github.event.inputs.MEMORY_512M == 'true'
+      run: |
+        set -euo pipefail
+        PATCH_FILE="$GITHUB_WORKSPACE/patch/512m/0001-dts-memory-512m.patch"
+        [ -f "$PATCH_FILE" ] || { echo "错误：找不到 512M 内存补丁 $PATCH_FILE" >&2; exit 1; }
+
+        cd ImmortalWrt
+        echo "Applying 512M RAM patch: $(basename "$PATCH_FILE")"
+        patch -p1 --batch --forward < "$PATCH_FILE"
+
+        # Verify both target DTS files now describe a 512M memory range.
+        grep -nF 'reg = <0 0x40000000 0 0x20000000>' \
+          target/linux/mediatek/dts/mt7981b-qihoo-360t7.dts \
+          target/linux/mediatek/dts/mt7981b-xiaomi-mi-router-common.dtsi
 
     - name: Cache Toolchain
       uses: HiGarfield/cachewrtbuild@main
@@ -276,6 +296,7 @@ jobs:
         - 编译缓存: ${{ github.event.inputs.Cache }}
         - Additional packages: ${{ github.event.inputs.ADDITIONAL_PACKAGES }}
         - MEMORY_SHRINK_AGGRESS: ${{ github.event.inputs.MEMORY_SHRINK_AGGRESS }}
+        - MEMORY_512M: ${{ github.event.inputs.MEMORY_512M }}
         - ZRAM_SWAP: ${{ github.event.inputs.ZRAM_SWAP }}
         - IPTV_PACKAGES: ${{ github.event.inputs.IPTV_PACKAGES }}
         - MTKHQOS: ${{ github.event.inputs.MTKHQOS }}

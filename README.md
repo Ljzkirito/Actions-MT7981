@@ -12,7 +12,7 @@
 
 - **双源码可选**：`padavanonly` 原版或 `Yuzhii0718` 分支（分支均为 `openwrt-24.10-6.6`）。
 - **双设备单次构建**：同时生成 360 T7 与 WR30U 的 sysupgrade 固件。
-- **可配固件选项**：LAN IP/掩码、256M 内存压缩、zram-swap、IPTV（msd_lite + omcproxy）、MTK HQoS。
+- **可配固件选项**：LAN IP/掩码、512M 内存设备 DTS 补丁、256M 内存压缩、zram-swap、IPTV（msd_lite + omcproxy）、MTK HQoS。
 - **默认基础包**：SmartDNS、Argon 主题、UPnP、WOL、定时重启等。
 - **构建加速**：可选 `cachewrtbuild` 缓存 toolchain。
 - **Rust 包免编译**：`shadowsocks-rust`、`shadow-tls`、`tuic-client` 等需要 Rust 交叉编译的包，构建时替换为 [sbwml/openwrt_helloworld](https://github.com/sbwml/openwrt_helloworld) 提供的预编译包，省去在 CI 上编译 Rust 的时间。
@@ -45,6 +45,7 @@
 | `REPO` | `Yuzhii0718` | 源码仓库：`padavanonly` 或 `Yuzhii0718` |
 | `ADDITIONAL_PACKAGES` | `none` | `none` / `helloworld` / `passwall` / `passwall2` / `all-sbwml` |
 | `LanIP` | `192.168.6.1/24` | LAN 地址（CIDR）。仅接受 RFC 1918 私有地址，前缀需在 `/8`、`/12`、`/16`（按网段）到 `/30` 之间，且不能是网络/广播地址；非法输入会告警并回退默认值 |
+| `MEMORY_512M` | `false` | 512M 内存设备：勾选后应用 `patch/512m/0001-dts-memory-512m.patch`，将 360 T7 与 WR30U 的 DTS `memory` 节点从 256M 改为 512M；默认关闭。勾选时建议同时关闭仅针对 256M 的 `MEMORY_SHRINK_AGGRESS` |
 | `MEMORY_SHRINK_AGGRESS` | `true` | `CONFIG_MTK_MEMORY_SHRINK_AGGRESS`，256M 内存设备建议开启 |
 | `ZRAM_SWAP` | `false` | 安装 `zram-swap`（自动带上 `kmod-zram`） |
 | `IPTV_PACKAGES` | `false` | 安装 `luci-app-msd_lite` + `luci-app-omcproxy` |
@@ -59,6 +60,7 @@
 | Initialization environment | `scripts/init.sh` 安装依赖：GCC 13、LLVM 23、Go 1.27、Node 24、UPX 5.3.0、`po2lmo`、`padjffs2` 等；仅支持 Ubuntu 24.04 (noble) | 30 min |
 | Clone source code | `git clone -b openwrt-24.10-6.6 --depth=1` 到 `/workdir/ImmortalWrt` 并软链 | - |
 | Apply patches | 按文件名顺序对 `patch/<REPO>/*.patch` 执行 `patch -p1 --batch --forward` | - |
+| Apply 512M RAM device patch | 仅 `MEMORY_512M=true` 时执行：对 `patch/512m/0001-dts-memory-512m.patch` 执行 `patch -p1 --batch --forward`，并校验两个 DTS 的 512M 范围 | - |
 | Cache Toolchain | 仅 `Cache=true` 时执行 | - |
 | Load custom feeds (DIY_P1) | `scripts/diy-part1.sh`：用 `odhcp6c` + `odhcpd-ipv6only` 替换 `ipv6helper`，并关闭 LAN DHCPv6（仅保留 RA/SLAAC） | - |
 | Update / Install feeds | `./scripts/feeds update -a && ./scripts/feeds install -a` | - |
@@ -96,6 +98,7 @@
 ├── patch/
 │   ├── Yuzhii0718/*.patch              # 选择 Yuzhii0718 时按序应用
 │   ├── padavanonly/*.patch             # 选择 padavanonly 时按序应用
+│   ├── 512m/*.patch                    # MEMORY_512M=true 时应用，与源码仓库无关
 │   └── delete/*.patch                  # 已撤下的补丁，仅存档，不参与构建
 ├── scripts/
 │   ├── init.sh                         # 构建依赖安装（Ubuntu 24.04、root）
@@ -120,6 +123,7 @@
 | | `002` | autocore：修复 issue #353，GSW 交换机改用 `swconfig` 读取每端口流量 |
 | | `003` | mt_wifi rrm：修复 SSID 格式化越界（`snprintf`） |
 | | `004` | 将 360 T7 设备名改为 Qihoo |
+| `512m` | `0001` | 可选：将 360 T7 与 WR30U DTS 的 `memory` 范围由 256M 改为 512M，仅 `MEMORY_512M=true` 时应用 |
 | `delete` | `000` | PPP 拆除时轮询等待 `wan_6` 消失（已撤下） |
 | | `003` | 修复 RRM `snprintf` 读越界（已撤下，由 `padavanonly/003` 取代） |
 
