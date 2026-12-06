@@ -93,7 +93,11 @@ jobs:
         echo "已安装内存详细信息:"
         echo -e "$(sudo lshw -short -C memory | grep GiB)\n"
         echo "--------------------------硬盘信息--------------------------"
-        echo "硬盘数量: $(ls /dev/sd* 2>/dev/null | grep -v [1-9] | wc -l)" && df -hT
+        # 整盘计数：lsblk -d 只列顶层设备，TYPE=disk 可同时覆盖 sd*/nvme*/vda，
+        # loop* 是 snap/镜像的挂载点，不算物理盘
+        echo "硬盘数量: $(lsblk -dn -o TYPE | grep -c '^disk$' || true)"
+        lsblk -d -o NAME,SIZE,ROTA,TYPE,MODEL | sed '1d'
+        df -hT
 
     - name: Checkout
       uses: actions/checkout@v7
@@ -103,13 +107,11 @@ jobs:
       env:
         DEBIAN_FRONTEND: noninteractive
       run: |
-        sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
-        sudo bash "$GITHUB_WORKSPACE/scripts/init.sh"
-        sudo -E apt -yqq install dos2unix
-        sudo -E apt -yqq install libfuse-dev
-        sudo -E apt -yqq autoremove --purge
-        sudo -E apt -yqq autoclean
-        sudo -E apt -yqq clean
+        # 释放 runner 上与本构建无关的预装 SDK（约 20 GB，nvme 盘上更快）
+        sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+                    /usr/local/share/boost "${AGENT_TOOLSDIRECTORY:-/opt/hostedtoolcache}/CodeQL"
+        # sudo 默认 env_reset，用 -E 才把 DEBIAN_FRONTEND 传进去；脚本内部也会再 export 一次
+        sudo -E bash "$GITHUB_WORKSPACE/scripts/init.sh"
         sudo -E systemctl daemon-reload
         sudo timedatectl set-timezone "$TZ"
         sudo mkdir -p /workdir
