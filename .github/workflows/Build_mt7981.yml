@@ -301,8 +301,8 @@ jobs:
              - Version：2025 or SP2
         
         ### 360t7-ubi.itb 适配的 BL2 + U-Boot 
-        - 需要转换UBI分区和ubi_factory.bin，请参考[openwrt@b7af9b4](https://github.com/openwrt/openwrt/commit/b7af9b49f892f30a011f5cd5f7574a2e11fbb63e)
-        - \`initramfs-recovery\`：临时启动固件，可在uboot试跑固件中上传
+        - 需要转换UBI分区和ubi_factory.bin，请备份全部分区，参考[openwrt@b7af9b4](https://github.com/openwrt/openwrt/commit/b7af9b49f892f30a011f5cd5f7574a2e11fbb63e)
+        - \`initramfs-recovery\`：临时启动固件，可在uboot试跑固件中上传，用于转换UBI分区
         - Designed for UBI layout(spi-nand0:1024k(bl2),-(ubi)), disable MTK-NMBM：https://github.com/Yuzhii0718/uboot-airoha-mediatek
         EOF
 
