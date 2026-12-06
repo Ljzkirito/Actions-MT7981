@@ -300,11 +300,23 @@ jobs:
              - Variant：ubootmod
              - Version：2025 or SP2
         
-        ### 360t7-ubi.itb 适配的 BL2 + U-Boot 
-        - 需要转换UBI分区和ubi_factory.bin，请备份全部分区，参考[openwrt@b7af9b4](https://github.com/openwrt/openwrt/commit/b7af9b49f892f30a011f5cd5f7574a2e11fbb63e)
-        - \`initramfs-recovery\`：临时启动固件，可在uboot试跑固件中上传，用于转换UBI分区
-        - Designed for UBI layout(spi-nand0:1024k(bl2),-(ubi)), disable MTK-NMBM：https://github.com/Yuzhii0718/uboot-airoha-mediatek
+        ### qihoo_360t7（原厂 108M 布局）
+        - 分区：spi-nand0 = 1024k(bl2) + 512k(u-boot-env) + 2M(Factory) + 2M(fip) + ubi@0x580000(108M) + 尾部 config/factory/log
+        - UBI 内为 fit 卷（内核 + squashfs 打成 FIT，root=/dev/fit0），与 21.02 的 kernel/rootfs 经典 UBI 不通用，不能直接 sysupgrade
+        - 引导器必须用本构建的 preloader.bin（spim-nand-ddr3-1866）+ bl31-uboot.fip；原厂/hanwckf U-Boot 读不懂 fit 卷
+        - 从 21.02 108M 升级：换 BL2 + FIP，U-Boot 里 Initialize environment 或 ubi_format 重建 UBI，再用 Web recovery 刷 *-qihoo_360t7-squashfs-sysupgrade.itb
+        - Factory 在固定分区（0x180000，eeprom 0x0 / MAC 0x8000），本条路径无需 ubi_factory.bin；详见仓库 README「分区布局与刷写」
+
+        ### qihoo_360t7-ubi (全盘 UBI，与 21.02 的 108M 布局不通用)
+        - 分区：spi-nand0 = 1024k(bl2) + ubi(127M)，UBI 内含 factory / fip / fit / ubootenv / ubootenv2 五个卷
+        - 从 108M 布局升级必须转换 UBI 分区并写入 ubi_factory.bin，请先备份全部分区（Factory 0x0 / MAC 0x8000）
+        - 转换流程与注意事项见仓库 README「分区布局与刷写」；分区转换参考[openwrt@b7af9b4](https://github.com/openwrt/openwrt/commit/b7af9b49f892f30a011f5cd5f7574a2e11fbb63e)
+        - \`*-recovery.itb\`：initramfs 临时系统，可在 U-Boot 的 Web recovery 中上传，用于建立 UBI 并写入 factory 卷
+        - BL2 + U-Boot（关闭 MTK-NMBM，布局 spi-nand0:1024k(bl2),-(ubi)）：https://github.com/Yuzhii0718/uboot-airoha-mediatek
         EOF
+
+        # Strip the YAML block indentation so the release body renders as Markdown, not a code block
+        sed -i 's/^        //' release.txt
 
         echo "status=success" >> $GITHUB_OUTPUT
         mv ImmortalWrt/.config ImmortalWrt/build.config
