@@ -105,6 +105,7 @@ replace_from_repo() {
 
 # Replace Smartdns
 git clone --depth=1 -b lite https://github.com/Ljzkirito/smartdns-openwrt package/smartdns-custom
+rm -rf feeds/applications/luci-app-smartdns
 remove_feed_duplicates package/smartdns-custom
 
 # Replace luci-theme-argon
