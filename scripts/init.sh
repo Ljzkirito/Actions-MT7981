@@ -206,7 +206,10 @@ echo "[INFO] Host toolchain summary:"
 echo "  gcc  : $(gcc -dumpversion) ($(gcc -dumpmachine))"
 echo "  g++  : $(g++ -dumpversion)"
 echo "  go   : $(go version 2>/dev/null || echo 'not installed')"
-echo "  node : $(node --version 2>/dev/null || echo 'not installed')"
+# 镜像自带的 node 装在 /usr/local/bin，PATH 优先于 /usr/bin，所以这里要分行打印，
+# 否则只看 "node --version" 会误判成 nodesource 的 24 没装上。
+echo "  node : $(node --version 2>/dev/null || echo 'n/a') @ $(command -v node || echo none)"
+echo "         $(/usr/bin/node --version 2>/dev/null || echo 'not installed') @ /usr/bin/node"
 echo "  upx  : $(upx --version 2>/dev/null | head -n1 || echo 'not installed')"
 
 echo "[SUCCESS] All dependencies have been installed."
