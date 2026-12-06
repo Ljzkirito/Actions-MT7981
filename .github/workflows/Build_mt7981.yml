@@ -306,7 +306,7 @@ jobs:
           1. https://github.com/hanwckf/bl-mt798x
           2. https://github.com/Yuzhii0718/bl-mt798x-dhcpd
              - Variant：default
-             - Version：SP1 (or enable _MT7986_TRNG_NS_ACCESS)
+             - Version：2025
         EOF
 
         echo "status=success" >> $GITHUB_OUTPUT
