@@ -51,9 +51,9 @@ UBUNTU_CODENAME="$VERSION_CODENAME"
 # 会把 21.02 的 host 工具（m4/bison/gmp/mpfr、elfutils 等）大面积编译失败。
 #
 # 本链路不需要 LLVM/Clang：arm64 musl 交叉工具链 + 5.4 内核全程没有一步调用
-# clang（构建日志验证过），镜像本身也预装了 clang 16/17/18。若将来真要编 BPF
-# 目标（clang -target bpf），noble 官方仓库自带 clang/lld/llvm 18 与 19，
-# 直接 apt-get install clang-18 即可，只有 >= 20 才需要 apt.llvm.org 的快照源。
+# clang（构建日志验证过）。若将来真要编 BPF 目标（clang -target bpf），镜像已
+# 预装 clang 16/17/18，`clang-18 -target bpf` 直接可用，无需安装任何东西；
+# 只有需要 lld、libclang-dev（bindgen 用）或 >= 20 的新 clang 时才要另外装。
 # ---------------------------------------------------------------------------
 GCC_VERSION="13"
 GO_VERSION="1.27"
