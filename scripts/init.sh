@@ -57,12 +57,6 @@ deb-src https://apt.llvm.org/$VERSION_CODENAME/ llvm-toolchain-$VERSION_CODENAME
 EOF
 curl -fsL "https://apt.llvm.org/llvm-snapshot.gpg.key" -o "/etc/apt/trusted.gpg.d/llvm-toolchain.asc"
 
-cat <<EOF >"/etc/apt/sources.list.d/longsleep-ubuntu-golang-backports-$UBUNTU_CODENAME.list"
-deb https://ppa.launchpadcontent.net/longsleep/golang-backports/ubuntu $UBUNTU_CODENAME main
-deb-src https://ppa.launchpadcontent.net/longsleep/golang-backports/ubuntu $UBUNTU_CODENAME main
-EOF
-curl -fsL "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x876b22ba887ca91614b5323fc631127f87fa12d1" -o "/etc/apt/trusted.gpg.d/longsleep-ubuntu-golang-backports-$UBUNTU_CODENAME.asc"
-
 cat <<EOF >"/etc/apt/sources.list.d/github-cli.list"
 deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main
 EOF
@@ -100,10 +94,8 @@ ln -svf "/usr/lib/llvm-$LLVM_VERSION" "/usr/lib/llvm"
 
 apt install -y nodejs yarn
 
-apt install -y golang-1.27-go
-rm -rf "/usr/bin/go" "/usr/bin/gofmt"
-ln -svf "/usr/lib/go-1.27/bin/go" "/usr/bin/go"
-ln -svf "/usr/lib/go-1.27/bin/gofmt" "/usr/bin/gofmt"
+# Go 工具链连同“跳过 golang-bootstrap 自举”的配置一起交给 scripts/golang.sh，
+# 由工作流的 "Setup Go toolchain" 步骤执行。
 
 apt install gh -y
 

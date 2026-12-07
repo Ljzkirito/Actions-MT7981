@@ -166,14 +166,15 @@
 | 步骤 | 内容 | 超时 |
 | --- | --- | --- |
 | Check Server Performance | 打印 CPU/内存/磁盘信息 | - |
-| Initialization environment | `scripts/init.sh` 安装依赖：GCC 13、LLVM 23、Go 1.27、Node 24、UPX 5.3.0、`po2lmo`、`padjffs2` 等；仅支持 Ubuntu 24.04 (noble) | 30 min |
+| Initialization environment | `scripts/init.sh` 安装依赖：GCC 13、LLVM 23、Node 24、UPX 5.3.0、`po2lmo`、`padjffs2` 等；仅支持 Ubuntu 24.04 (noble) | 30 min |
+| Setup Go toolchain | `scripts/golang.sh`：装 `golang-1.27-go`（longsleep PPA），并向 `configs/$CONFIG_FILE` 写入跳过 `golang-bootstrap` 五级自举的配置 | 15 min |
 | Clone source code | `git clone -b 25.12 --depth=1 https://github.com/chasey-dev/immortalwrt-mt798x-rebase` 到 `/workdir/ImmortalWrt` 并软链 | - |
 | Apply patches | 按文件名顺序对 `patch/mt7981/*.patch` 执行 `patch -p1 --batch --forward`（目录为空时跳过） | - |
 | Apply 512M RAM device patch | 仅 `MEMORY_512M=true` 时执行：对 `patch/512m/0001-dts-memory-512m.patch` 执行 `patch -p1 --batch --forward`，并校验两个 DTSI 的 512M 范围 | - |
 | Cache Toolchain | 仅 `Cache=true` 时执行 | - |
 | Load custom feeds (DIY_P1) | `scripts/diy-part1.sh`：用 `odhcp6c` + `odhcpd-ipv6only` 替换 `ipv6helper`，并关闭 LAN DHCPv6（仅保留 RA/SLAAC） | - |
 | Update / Install feeds | `./scripts/feeds update -a && ./scripts/feeds install -a` | - |
-| Load custom configuration (DIY_P2) | `scripts/diy-part2.sh`：替换 SmartDNS、Argon 主题、Go/Rust 版本，克隆所选插件集并追加配置片段 | - |
+| Load custom configuration (DIY_P2) | `scripts/diy-part2.sh`：替换 SmartDNS、Argon 主题与 Rust 版本，克隆所选插件集并追加配置片段 | - |
 | Configure firmware options | `scripts/configure-firmware.sh`：重写固件选项并替换 `config_generate` 中的 LAN IP/掩码 | - |
 | Download package | 复制 `.config`，`make defconfig`，`make download -j8`，清理 `dl/` 中小于 1KB 的失败下载 | 90 min |
 | Compile the firmware | `make -j$(nproc)`，失败时回退 `make -j1 V=s` | 180 min |
@@ -211,6 +212,7 @@
 │   ├── init.sh                         # 构建依赖安装（Ubuntu 24.04、root）
 │   ├── diy-part1.sh                    # feeds update 之前执行
 │   ├── diy-part2.sh                    # feeds install 之后执行
+│   ├── golang.sh                       # Go 工具链：安装 + 跳过五级自举
 │   └── configure-firmware.sh           # 固件选项 / LAN IP 处理
 └── LICENSE                             # MIT
 ```
@@ -255,15 +257,30 @@ make menuconfig && make defconfig
 - `remove_feed_duplicates <dir>`：删除 feeds 中与本地克隆重名的包及失效软链。
 - `remove_upx_calls <dir>...`：删除 Makefile 中的 `upx` 调用与 `upx/host` 依赖（空间足够，无需upx压缩）。
 
-### 3. 新增补丁
+### 3. Go 工具链 / 编译时间
+
+Go 相关的一切都在 `scripts/golang.sh`，`init.sh` 与 `diy-part2.sh` 里不再有 Go 逻辑。工作流的 `Setup Go toolchain` 步骤以 `sudo` 执行它，一次做完：装 `golang-1.27-go`、链接 `/usr/bin/go`、把配置写进 `configs/$CONFIG_FILE`。
+
+- **不覆盖 `feeds/packages/lang/golang`**。25.12 的 feeds 在 `adguardhome`、`cloudflared`、`tailscale`、`telegraf` 里写死了 `PKG_BUILD_DEPENDS:=golang1.27/host`；换成 sbwml 的单版本旧布局（包名只有 `golang`）后名字对不上，会出现 `... has a build dependency on 'golang1.27/host', which does not exist`，并且 Go 的构建顺序失去保证。两者同为 Go 1.27.4、`PKG_HASH` 一致，换也没收益。
+- **跳过五级自举**。`golang-bootstrap` 原本要用 1.4 → 1.17.13 → 1.20.14 → 1.22.12 → 1.24.13 连续编译五遍 Go，一次干净构建多花 60~100 分钟。脚本会往配置写入：
+
+  ```
+  # CONFIG_GOLANG_BUILD_BOOTSTRAP is not set
+  CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT="/usr/lib/go-1.27"
+  ```
+
+  这样 `golang-bootstrap` 变成空包（依赖链仍在，警告消失、一次都不编译），`golang1.27/host` 直接用系统 Go 编一遍。写入前会先删掉已有条目，重复执行不会产生重复行。
+- 配置文件是以 root 改写的，脚本结束前会 `chown` 回 runner，否则后面的 `make defconfig` 改不动 `.config`。
+
+### 4. 新增补丁
 
 把 `git format-patch` 生成的补丁放进 `patch/mt7981/`，以 `NNN-描述.patch` 命名（按文件名排序应用）。补丁必须能 `patch -p1` 应用；应用失败会因 `set -e` 直接终止构建。
 
-### 4. 自定义 feeds
+### 5. 自定义 feeds
 
 在仓库根目录放置 `feeds.conf.default`，工作流会在执行 `diy-part1.sh` 前用它替换上游同名文件。
 
-### 5. 切换产物策略
+### 6. 切换产物策略
 
 编辑 `.github/workflows/Build_mt7981.yml` 的 `env`：
 

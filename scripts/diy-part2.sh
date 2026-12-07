@@ -139,42 +139,8 @@ WORKSPACE="${GITHUB_WORKSPACE:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}
 CONFIG_PATH="$WORKSPACE/configs/$CONFIG_FILE"
 [ -f "$CONFIG_PATH" ] || { echo "错误：找不到配置文件 $CONFIG_PATH" >&2; exit 0; }
 
-# ---------------------------------------------------------------------------
-# Go toolchain: keep the 25.12 multi-version feed, skip its bootstrap chain
-# ---------------------------------------------------------------------------
-# 不要再用 sbwml/packages_lang_golang 覆盖 lang/golang。那份是单版本旧布局，
-# 只提供一个名为 "golang" 的包；而 25.12 的 feeds 在 adguardhome、cloudflared、
-# tailscale、telegraf 等包里写死了 PKG_BUILD_DEPENDS:=golang1.27/host，覆盖后
-# 名字对不上，就会出现
-#   WARNING: ... has a build dependency on 'golang1.27/host', which does not exist
-# 而且 Go 的构建顺序也失去保证（干净构建时会 go: command not found）。
-#
-# 25.12 自带的 golang1.27 与 sbwml 27.x 同为 Go 1.27.4（PKG_HASH 完全一致），
-# 换与不换没有版本收益。真正吃掉构建时间的是 golang-bootstrap：它要用
-# 1.4 → 1.17 → 1.20 → 1.22 → 1.24 连续编译五遍 Go。init.sh 已经从
-# longsleep PPA 装好了 golang-1.27-go，直接拿它当 GOROOT_BOOTSTRAP 即可。
-#
-# CONFIG_GOLANG_BUILD_BOOTSTRAP=n 会让 golang-bootstrap 变成空包：包仍然存在，
-# golang1.27 -> golang-bootstrap 的依赖链完整（警告消失），但一次都不编译。
-# 必须在 CONFIG_PATH 解析之后执行，写入的配置项会在后续 make defconfig 时生效。
-GO_BOOTSTRAP_ROOT=""
-for d in $(ls -d /usr/lib/go-1.* 2>/dev/null | sort -V); do
-  # GOROOT_BOOTSTRAP 必须是完整 GOROOT：bin/go 负责编译，src/ 提供标准库源码
-  if [ -x "$d/bin/go" ] && [ -d "$d/src" ]; then
-    GO_BOOTSTRAP_ROOT="$d"
-  fi
-done
-
-if [ -n "$GO_BOOTSTRAP_ROOT" ]; then
-  echo "Go bootstrap 使用 $GO_BOOTSTRAP_ROOT ($("$GO_BOOTSTRAP_ROOT/bin/go" version))"
-  {
-    printf '\n'
-    printf '# CONFIG_GOLANG_BUILD_BOOTSTRAP is not set\n'
-    printf 'CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT="%s"\n' "$GO_BOOTSTRAP_ROOT"
-  } >> "$CONFIG_PATH"
-else
-  echo "警告：未找到可用的 Go 工具链，保留默认自举（Go 相关包会明显变慢）" >&2
-fi
+# Go 相关处理（装 golang-1.27-go、写“跳过五级自举”的配置）全部在
+# scripts/golang.sh，由工作流的 "Setup Go toolchain" 步骤执行，这里不再涉及。
 
 case "$ADDITIONAL_PACKAGES" in
   helloworld)

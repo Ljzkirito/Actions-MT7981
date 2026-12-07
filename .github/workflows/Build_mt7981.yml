@@ -60,6 +60,7 @@ env:
   FEEDS_CONF: feeds.conf.default
   DIY_P1_SH: diy-part1.sh
   DIY_P2_SH: diy-part2.sh
+  GOLANG_SH: golang.sh
   CONFIGURE_SH: configure-firmware.sh
   UPLOAD_BIN_DIR: false
   UPLOAD_RELEASE: true
@@ -107,6 +108,17 @@ jobs:
         sudo timedatectl set-timezone "$TZ"
         sudo mkdir -p /workdir
         sudo chown "$USER:$(id -g)" /workdir
+
+    # Go 工具链原先在 init.sh 里装；现在连“跳过 golang-bootstrap 五级自举”的配置
+    # 一起交给 scripts/golang.sh。sudo 会重置环境变量，所以配置路径用参数传。
+    - name: Setup Go toolchain
+      timeout-minutes: 15
+      env:
+        DEBIAN_FRONTEND: noninteractive
+      run: |
+        sudo -E bash "$GITHUB_WORKSPACE/scripts/$GOLANG_SH" "$GITHUB_WORKSPACE/configs/$CONFIG_FILE"
+        go version
+        grep GOLANG "$GITHUB_WORKSPACE/configs/$CONFIG_FILE"
 
     - name: Clone source code
       working-directory: /workdir
