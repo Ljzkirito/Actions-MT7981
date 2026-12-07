@@ -112,6 +112,23 @@ jobs:
         sudo mkdir -p /workdir
         sudo chown "$USER:$(id -g)" /workdir
 
+    # go / node 不再由 init.sh 用 apt 安装，改为注入 runner 的 toolcache 版本：
+    # PATH 只对后续 step 生效，所以这两步必须排在 Initialization environment 之后、
+    # 任何真正用到 go/node 的编译步骤之前。
+    - name: Setup Go toolchain
+      id: setup-go
+      uses: actions/setup-go@v7
+      with:
+        go-version: 'stable'
+        check-latest: false
+        cache: false
+
+    - name: Setup Node.js toolchain
+      uses: actions/setup-node@v7
+      with:
+        node-version: '*'
+        check-latest: false
+
     - name: Clone source code
       working-directory: /workdir
       run: |
