@@ -9,7 +9,8 @@
 #   - 去掉国内网络（CHN_NET）判断与国内镜像，runner 不在大陆
 #   - 去掉了 runner 已经预装的 clang/llvm、git-core PPA、cli.github.com 源，
 #     以及 apt-transport-https/gnupg2 这类 noble 已内置的包
-#   - 不再安装 node：镜像自带 Node（在 /usr/local/bin），本构建链路也不消费它
+#   - 不再安装 go / node：改由 workflow 里的 setup-go / setup-node 提供，
+#     脚本里不装包、也不往 /usr/bin 建软链
 #
 # 注意：脚本内统一使用 apt-get(8)。apt(8) 的 CLI 面向人机交互，非 tty 环境下
 # 会打印 "WARNING: apt does not have a stable CLI interface. Use with caution
@@ -40,7 +41,7 @@ UBUNTU_CODENAME="$VERSION_CODENAME"
 # ---------------------------------------------------------------------------
 # 版本策略
 #
-# GCC_VERSION / GO_VERSION 只影响「主机侧」编译，跟固件里的
+# GCC_VERSION 只影响「主机侧」编译，跟固件里的
 # 交叉编译器无关：目标 GCC 由源码树里的 toolchain/gcc/Config.version 决定，
 # padavanonly 与 Yuzhii0718 两个仓库的默认值都是 13.3.0（从源码自行构建），
 # 改这里的 GCC_VERSION 不会改变固件的编译器版本。
@@ -55,7 +56,6 @@ UBUNTU_CODENAME="$VERSION_CODENAME"
 # （clang -target bpf）再取消下面的开关。
 # ---------------------------------------------------------------------------
 GCC_VERSION="13"
-GO_VERSION="1.27"
 
 ENABLE_LLVM="0"
 LLVM_VERSION="18"
@@ -73,19 +73,13 @@ EOF
 	curl -fsSL "https://apt.llvm.org/llvm-snapshot.gpg.key" -o "/etc/apt/keyrings/llvm-toolchain.asc"
 fi
 
-# 唯一保留的第三方源：
-#   - golang-backports：为 feeds 里的 golang 包提供较新的 host go
-# git（2.56）/ gh（2.106）/ node（22）runner 镜像已预装，不需要 git-core PPA、
-# cli.github.com 与 nodesource —— 镜像的 node 在 /usr/local/bin，且构建链路不消费它
-cat <<EOF >"/etc/apt/sources.list.d/longsleep-ubuntu-golang-backports-$UBUNTU_CODENAME.list"
-deb [signed-by=/etc/apt/keyrings/golang-backports.asc] https://ppa.launchpadcontent.net/longsleep/golang-backports/ubuntu $UBUNTU_CODENAME main
-EOF
-curl -fsSL "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x876b22ba887ca91614b5323fc631127f87fa12d1" -o "/etc/apt/keyrings/golang-backports.asc"
+# 除上面可选的 LLVM 源外，不再添加任何第三方源：git（2.56）/ gh（2.106）镜像已
+# 预装，go 与 node 由 workflow 里的 setup-go / setup-node 注入，不在这里装。
 
 # 只需要刷一次源：上面没有从基础源安装任何东西（noble 的 https 传输、
 # gnupg 都已经内置），原来的 "apt update -> 装 apt-transport-https/gnupg2
 # -> 再加源 -> 再 apt update" 属于纯浪费。
-# 第三方源（launchpad PPA）偶发 503，失败时再重试一次，避免整个 job 挂掉。
+# 源偶发 5xx，失败时再重试一次，避免整个 job 挂掉。
 apt-get "${APT_OPTS[@]}" update || {
 	echo "[WARN] apt update failed, retrying once..."
 	sleep 5
@@ -130,18 +124,6 @@ if [ "$ENABLE_LLVM" = "1" ]; then
 		ln -svf "$i" "/usr/bin/${i##*/}"
 	done
 	ln -svf "/usr/lib/llvm-$LLVM_VERSION" "/usr/lib/llvm"
-fi
-
-# host go：用 dpkg 查实际安装路径，避免 PPA 升级到 1.28 后硬编码路径失效
-apt-get "${APT_OPTS[@]}" install "golang-${GO_VERSION}-go"
-GO_BIN="$(dpkg -L "golang-${GO_VERSION}-go" 2>/dev/null | grep -E '/bin/go$' | head -n1 || true)"
-if [ -n "$GO_BIN" ] && [ -x "$GO_BIN" ]; then
-	GO_BIN_DIR="$(dirname "$GO_BIN")"
-	rm -f "/usr/bin/go" "/usr/bin/gofmt"
-	ln -svf "$GO_BIN_DIR/go" "/usr/bin/go"
-	ln -svf "$GO_BIN_DIR/gofmt" "/usr/bin/gofmt"
-else
-	echo "[WARN] golang-${GO_VERSION}-go not found, skip go symlink."
 fi
 
 echo "[INFO] Installing prebuilt host utilities..."
@@ -194,13 +176,10 @@ echo "[INFO] Cleaning apt caches..."
 apt-get "${APT_OPTS[@]}" autoremove --purge
 apt-get -y -qq clean
 
+# go / node 由后续的 setup-go / setup-node 提供，这里不打印（root 下 PATH 也不同）
 echo "[INFO] Host toolchain summary:"
 echo "  gcc  : $(gcc -dumpversion) ($(gcc -dumpmachine))"
 echo "  g++  : $(g++ -dumpversion)"
-echo "  go   : $(go version 2>/dev/null || echo 'not installed')"
-# node 不是本脚本装的，这里是镜像自带那份（/usr/local/bin）；顺带打印路径，
-# 免得以后又被 PATH 顺序误导。构建链路不消费 node，版本高低无所谓。
-echo "  node : $(node --version 2>/dev/null || echo 'n/a') @ $(command -v node || echo none)"
 echo "  upx  : $(upx --version 2>/dev/null | head -n1 || echo 'not installed')"
 
 echo "[SUCCESS] All dependencies have been installed."
