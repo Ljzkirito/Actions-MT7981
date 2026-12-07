@@ -167,7 +167,8 @@
 | --- | --- | --- |
 | Check Server Performance | 打印 CPU/内存/磁盘信息 | - |
 | Initialization environment | `scripts/init.sh` 安装依赖：GCC 13、LLVM 23、Node 24、UPX 5.3.0、`po2lmo`、`padjffs2` 等；仅支持 Ubuntu 24.04 (noble) | 30 min |
-| Setup Go toolchain | `scripts/golang.sh`：装 `golang-1.27-go`（longsleep PPA），并向 `configs/$CONFIG_FILE` 写入跳过 `golang-bootstrap` 五级自举的配置 | 15 min |
+| Setup Go toolchain | `actions/setup-go@v7` 安装 Go stable | - |
+| Configure golang-bootstrap | `scripts/golang.sh`：把 `steps.setup-go.outputs.GOROOT` 写进 `configs/$CONFIG_FILE`，跳过 `golang-bootstrap` 五级自举 | - |
 | Clone source code | `git clone -b 25.12 --depth=1 https://github.com/chasey-dev/immortalwrt-mt798x-rebase` 到 `/workdir/ImmortalWrt` 并软链 | - |
 | Apply patches | 按文件名顺序对 `patch/mt7981/*.patch` 执行 `patch -p1 --batch --forward`（目录为空时跳过） | - |
 | Apply 512M RAM device patch | 仅 `MEMORY_512M=true` 时执行：对 `patch/512m/0001-dts-memory-512m.patch` 执行 `patch -p1 --batch --forward`，并校验两个 DTSI 的 512M 范围 | - |
@@ -212,7 +213,7 @@
 │   ├── init.sh                         # 构建依赖安装（Ubuntu 24.04、root）
 │   ├── diy-part1.sh                    # feeds update 之前执行
 │   ├── diy-part2.sh                    # feeds install 之后执行
-│   ├── golang.sh                       # Go 工具链：安装 + 跳过五级自举
+│   ├── golang.sh                       # 指定 golang-bootstrap 的 GOROOT
 │   └── configure-firmware.sh           # 固件选项 / LAN IP 处理
 └── LICENSE                             # MIT
 ```
@@ -259,18 +260,18 @@ make menuconfig && make defconfig
 
 ### 3. Go 工具链 / 编译时间
 
-Go 相关的一切都在 `scripts/golang.sh`，`init.sh` 与 `diy-part2.sh` 里不再有 Go 逻辑。工作流的 `Setup Go toolchain` 步骤以 `sudo` 执行它，一次做完：装 `golang-1.27-go`、链接 `/usr/bin/go`、把配置写进 `configs/$CONFIG_FILE`。
+Go 由 `actions/setup-go` 提供，不再走 apt。ubuntu-24.04 镜像的 tool cache 里已经缓存了 3 latest minor versions。
 
-- **不覆盖 `feeds/packages/lang/golang`**。25.12 的 feeds 在 `adguardhome`、`cloudflared`、`tailscale`、`telegraf` 里写死了 `PKG_BUILD_DEPENDS:=golang1.27/host`；换成 sbwml 的单版本旧布局（包名只有 `golang`）后名字对不上，会出现 `... has a build dependency on 'golang1.27/host', which does not exist`，并且 Go 的构建顺序失去保证。两者同为 Go 1.27.4、`PKG_HASH` 一致，换也没收益。
-- **跳过五级自举**。`golang-bootstrap` 原本要用 1.4 → 1.17.13 → 1.20.14 → 1.22.12 → 1.24.13 连续编译五遍 Go，一次干净构建多花 60~100 分钟。脚本会往配置写入：
+- **跳过五级自举**。`golang-bootstrap` 原本要用 1.4 → 1.17.13 → 1.20.14 → 1.22.12 → 1.24.13 连续编译五遍 Go，一次干净构建多花 60~100 分钟。`golang1.27/Makefile` 的 `Host/Compile` 里写的是 `GOROOT_BOOTSTRAP="$(BOOTSTRAP_DIR)"`，而 `golang-version.mk` 在 `CONFIG_GOLANG_BUILD_BOOTSTRAP=n` 时把 `BOOTSTRAP_DIR` 直接指向外部目录，于是脚本往配置写入：
 
   ```
   # CONFIG_GOLANG_BUILD_BOOTSTRAP is not set
-  CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT="/usr/lib/go-1.27"
+  CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT="/opt/hostedtoolcache/go/1.27.4/x64"
   ```
 
-  这样 `golang-bootstrap` 变成空包（依赖链仍在，警告消失、一次都不编译），`golang1.27/host` 直接用系统 Go 编一遍。写入前会先删掉已有条目，重复执行不会产生重复行。
-- 配置文件是以 root 改写的，脚本结束前会 `chown` 回 runner，否则后面的 `make defconfig` 改不动 `.config`。
+  这样 `golang-bootstrap` 变成空包（依赖链仍在，警告消失、一次都不编译），`golang1.27/host` 用 setup-go 那份 Go 编一遍。写入前会先删掉已有条目，重复执行不会产生重复行。
+- **前置校验**：`bin/go` 可执行且 `src/` 存在（`make.bash` 要重编标准库），不会带着坏 GOROOT 编译十几分钟后才失败。
+- 脚本也可本地单跑：`bash scripts/golang.sh configs/mt7981.config "$(go env GOROOT)"`，不传 GOROOT 时会自己问 `go env`。
 
 ### 4. 新增补丁
 

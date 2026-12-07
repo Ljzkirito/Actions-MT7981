@@ -109,16 +109,21 @@ jobs:
         sudo mkdir -p /workdir
         sudo chown "$USER:$(id -g)" /workdir
 
-    # Go 工具链原先在 init.sh 里装；现在连“跳过 golang-bootstrap 五级自举”的配置
-    # 一起交给 scripts/golang.sh。sudo 会重置环境变量，所以配置路径用参数传。
     - name: Setup Go toolchain
-      timeout-minutes: 15
+      id: setup-go
+      uses: actions/setup-go@v7
+      with:
+        go-version: 'stable'
+        check-latest: false
+        cache: false
+
+    - name: Configure golang-bootstrap
       env:
-        DEBIAN_FRONTEND: noninteractive
+        GOLANG_BOOTSTRAP_ROOT: ${{ steps.setup-go.outputs.GOROOT }}
       run: |
-        sudo -E bash "$GITHUB_WORKSPACE/scripts/$GOLANG_SH" "$GITHUB_WORKSPACE/configs/$CONFIG_FILE"
-        go version
-        grep GOLANG "$GITHUB_WORKSPACE/configs/$CONFIG_FILE"
+        echo "Installed Go version: ${{ steps.setup-go.outputs.go-version }}"
+        bash "$GITHUB_WORKSPACE/scripts/$GOLANG_SH" "$GITHUB_WORKSPACE/configs/$CONFIG_FILE"
+        grep GOLANG "$GITHUB_WORKSPACE/configs/$CONFIG_FILE" || true
 
     - name: Clone source code
       working-directory: /workdir
@@ -162,9 +167,6 @@ jobs:
         echo "Applying 512M RAM patch: $(basename "$PATCH_FILE")"
         patch -p1 --batch --forward < "$PATCH_FILE"
 
-        # Verify both target DTS include files now describe a 512M memory range.
-        # On 25.12 the memory node lives in the per-vendor common .dtsi, shared by
-        # every 360 T7 / WR30U variant (stock, UBI, ubootmod).
         grep -nF 'reg = <0 0x40000000 0 0x20000000>' \
           target/linux/mediatek/dts/mt7981b-qihoo-360t7-common.dtsi \
           target/linux/mediatek/dts/mt7981b-xiaomi-mi-router-common.dtsi

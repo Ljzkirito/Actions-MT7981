@@ -6,14 +6,24 @@
 # See /LICENSE for more information.
 #
 # File name: golang.sh
-# Description: Go 工具链安装 + 跳过 golang-bootstrap 五级自举（仅用于 GitHub Actions）
+# Description: 把 actions/setup-go 装好的 Go 指定为 golang-bootstrap 的 GOROOT
 #
-# 由工作流 "Setup Go toolchain" 步骤以 sudo 执行，一次做完三件事：
-#   1. 加 longsleep golang-backports PPA，安装 golang-1.27-go（已装则跳过）
-#   2. 让 /usr/bin/go、/usr/bin/gofmt 指向它
-#   3. 往传入的配置文件（configs/<name>.config）写入跳过自举的两个配置项
+# Go 本身由工作流的 actions/setup-go 安装（ubuntu-24.04 镜像的 tool cache 里
+# 已有 1.27.4，命中时零下载），它把 bin 加到 PATH，并把 `go env` 的结果作为
+# action outputs 输出，其中 GOROOT 就是我们需要的那个路径：
 #
-# 用法: sudo bash scripts/golang.sh configs/mt7981.config
+#   - name: Setup Go toolchain
+#     id: setup-go
+#     uses: actions/setup-go@v7
+#     with:
+#       go-version: '1.27.4'
+#
+# 本脚本只做一件事：把那个 GOROOT 写进 configs/<name>.config，让 25.12 的
+# golang1.27 直接用它编译，跳过 golang-bootstrap 的五级自举。
+#
+# 用法:
+#   GOLANG_BOOTSTRAP_ROOT="$GOROOT" bash scripts/golang.sh configs/mt7981.config
+#   bash scripts/golang.sh configs/mt7981.config /opt/hostedtoolcache/go/1.27.4/x64
 #
 # 【为什么不覆盖 feeds/packages/lang/golang】
 #   25.12 的 feeds 在 adguardhome、cloudflared、tailscale、telegraf 等包里写死了
@@ -27,66 +37,58 @@
 #   golang-bootstrap 要用 1.4 → 1.17.13 → 1.20.14 → 1.22.12 → 1.24.13 连续编译
 #   五遍 Go，一次干净构建多花 60~100 分钟。CONFIG_GOLANG_BUILD_BOOTSTRAP=n 会让它
 #   变成空包：包还在、golang1.27 -> golang-bootstrap 依赖链完整（警告消失）但一次
-#   都不编译，BOOTSTRAP_DIR 指向下文的 GOROOT，golang1.27/host 直接拿系统 Go 编一遍。
+#   都不编译；golang1.27/Makefile 的 Host/Compile 里
+#     $(call GoCompiler/..., GOROOT_BOOTSTRAP="$(BOOTSTRAP_DIR)" ...)
+#   而 BOOTSTRAP_DIR 在 golang-version.mk 中正是
+#     BOOTSTRAP_DIR:=$(call qstrip,$(CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT))
+#   于是它拿 setup-go 的 Go 直接把 1.27.4 编一遍就完事。
 #
 
 set -eu
 
-GO_VERSION="1.27"
-PPA_KEY_ID="876b22ba887ca91614b5323fc631127f87fa12d1"
-PPA_HOST="ppa.launchpadcontent.net/longsleep/golang-backports/ubuntu"
-
-# 配置路径由调用方显式传入（sudo 会重置环境变量，别指望 GITHUB_WORKSPACE/CONFIG_FILE
-# 能传进来）。
 CONFIG_PATH="${1:-}"
-[ -n "$CONFIG_PATH" ] || { echo "用法: sudo bash scripts/golang.sh configs/<name>.config" >&2; exit 1; }
-[ -f "$CONFIG_PATH" ] || { echo "错误：找不到配置文件 $CONFIG_PATH" >&2; exit 1; }
+# 优先用第二个参数，其次 GOLANG_BOOTSTRAP_ROOT（工作流用 step env 传 action 输出）
+BOOTSTRAP_ROOT="${2:-${GOLANG_BOOTSTRAP_ROOT:-}}"
 
-# GOROOT 必须完整：bin/go 负责编译，src/ 提供标准库源码（make.bash 要重编标准库）。
-# 只有二进制没有 src/ 的装法会让构建失败。版本号最大的胜出。
-find_go_root() {
-  local d
-  for d in $(ls -d /usr/lib/go-1.* 2>/dev/null | sort -V); do
-    if [ -x "$d/bin/go" ] && [ -d "$d/src" ]; then
-      echo "$d"
-    fi
-  done | tail -n1
+if [ -z "$CONFIG_PATH" ]; then
+  echo "用法: bash scripts/golang.sh <配置文件> [GOROOT]" >&2
+  exit 1
+fi
+[ -f "$CONFIG_PATH" ] || {
+  echo "错误：找不到配置文件 $CONFIG_PATH" >&2
+  exit 1
 }
 
 # ---------------------------------------------------------------------------
-# 1. 安装 Go（原 init.sh 里的 PPA + golang-1.27-go 一段）
+# 1. 确认 GOROOT
 # ---------------------------------------------------------------------------
-GO_ROOT="$(find_go_root)"
-
-if [ -z "$GO_ROOT" ]; then
-  codename="$(source /etc/os-release; echo "$VERSION_CODENAME")"
-
-  echo "[INFO] 添加 longsleep golang-backports PPA 并安装 golang-$GO_VERSION-go ..."
-  cat <<EOF >"/etc/apt/sources.list.d/longsleep-ubuntu-golang-backports-$codename.list"
-deb https://$PPA_HOST $codename main
-deb-src https://$PPA_HOST $codename main
-EOF
-  curl -fsL "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x$PPA_KEY_ID" \
-    -o "/etc/apt/trusted.gpg.d/longsleep-ubuntu-golang-backports-$codename.asc"
-
-  apt update -y
-  apt install -y "golang-$GO_VERSION-go"
-  # 与 init.sh 结尾的 apt clean 保持一致，别把 .deb 留在缓存里占构建盘空间
-  apt clean -y
-
-  GO_ROOT="$(find_go_root)"
-  if [ -z "$GO_ROOT" ]; then
-    echo "错误：golang-$GO_VERSION-go 装完仍找不到完整 GOROOT（需要 bin/go 与 src/）" >&2
-    exit 1
-  fi
+# setup-go 只在请求的版本 < 1.9 时才导出 GOROOT——Go 1.10 起 go 命令会先按自身
+# 可执行文件路径推断 GOROOT（go.dev/doc/go1.10#goroot），解压到任意路径都能用。
+# 所以没拿到输出时退回 `go env GOROOT`：setup-go 的 Go 一定在 PATH 上，结果相同。
+if [ -z "$BOOTSTRAP_ROOT" ]; then
+  BOOTSTRAP_ROOT="$(go env GOROOT 2>/dev/null || true)"
 fi
+[ -n "$BOOTSTRAP_ROOT" ] || {
+  echo "错误：没拿到 GOROOT，请确认工作流里先跑了 actions/setup-go" >&2
+  exit 1
+}
 
-ln -sf "$GO_ROOT/bin/go" /usr/bin/go
-ln -sf "$GO_ROOT/bin/gofmt" /usr/bin/gofmt
-echo "[INFO] $("$GO_ROOT/bin/go" version) @ $GO_ROOT"
+# make.bash 会在源码树里构建，只读的纯二进制目录不够：GOROOT_BOOTSTRAP 必须是
+# 完整 GOROOT——bin/go 负责编译，src/ 提供标准库源码。
+[ -x "$BOOTSTRAP_ROOT/bin/go" ] || {
+  echo "错误：$BOOTSTRAP_ROOT/bin/go 不存在或不可执行" >&2
+  exit 1
+}
+[ -d "$BOOTSTRAP_ROOT/src" ] || {
+  echo "错误：$BOOTSTRAP_ROOT/src 缺失（GOROOT 不完整，make.bash 无法重编标准库）" >&2
+  exit 1
+}
+
+GO_VERSION_STRING="$("$BOOTSTRAP_ROOT/bin/go" version)"
+echo "[INFO] $GO_VERSION_STRING @ $BOOTSTRAP_ROOT"
 
 # ---------------------------------------------------------------------------
-# 2. 写入跳过自举的配置
+# 2. 写入配置
 # ---------------------------------------------------------------------------
 # 先删掉已有条目再追加，重复执行不会在配置里留下互相矛盾的重复行。
 sed -i -e '/^# CONFIG_GOLANG_BUILD_BOOTSTRAP is not set$/d' \
@@ -96,13 +98,7 @@ sed -i -e '/^# CONFIG_GOLANG_BUILD_BOOTSTRAP is not set$/d' \
 
 { printf '\n'
   printf '# CONFIG_GOLANG_BUILD_BOOTSTRAP is not set\n'
-  printf 'CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT="%s"\n' "$GO_ROOT"
+  printf 'CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT="%s"\n' "$BOOTSTRAP_ROOT"
 } >> "$CONFIG_PATH"
 
-# 文件是以 root 身份改写的，交还给 runner：后面它的备份才会被 mv 成 .config，
-# 而 make defconfig 需要能改写 .config。
-if [ -n "${SUDO_USER:-}" ]; then
-  chown "$SUDO_USER:$(id -gn "$SUDO_USER")" "$CONFIG_PATH"
-fi
-
-echo "[INFO] 已写入 $CONFIG_PATH（跳过 Go 自举）"
+echo "[INFO] 已写入 $CONFIG_PATH：跳过 golang-bootstrap，改用 $BOOTSTRAP_ROOT"

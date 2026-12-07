@@ -139,9 +139,6 @@ WORKSPACE="${GITHUB_WORKSPACE:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}
 CONFIG_PATH="$WORKSPACE/configs/$CONFIG_FILE"
 [ -f "$CONFIG_PATH" ] || { echo "错误：找不到配置文件 $CONFIG_PATH" >&2; exit 0; }
 
-# Go 相关处理（装 golang-1.27-go、写“跳过五级自举”的配置）全部在
-# scripts/golang.sh，由工作流的 "Setup Go toolchain" 步骤执行，这里不再涉及。
-
 case "$ADDITIONAL_PACKAGES" in
   helloworld)
     ADDITIONAL_CONFIGS+=(helloworld.config)
