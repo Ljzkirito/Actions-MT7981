@@ -67,7 +67,9 @@ echo "[INFO] Adding apt source lists..."
 
 mkdir -p "/etc/apt/keyrings" "/etc/apt/sources.list.d" "/etc/apt/trusted.gpg.d"
 
-if [ "$ENABLE_LLVM" = "1" ]; then
+# noble 官方仓库自带 clang/lld/llvm 18，19 也已提供；只有 >= 20 才需要
+# apt.llvm.org 的每日快照源（~exp1，版本号带提交哈希，元数据天天变）
+if [ "$ENABLE_LLVM" = "1" ] && [ "$LLVM_VERSION" -gt 19 ]; then
 	cat <<EOF >"/etc/apt/sources.list.d/llvm-toolchain.list"
 deb [signed-by=/etc/apt/keyrings/llvm-toolchain.asc] https://apt.llvm.org/$UBUNTU_CODENAME/ llvm-toolchain-$UBUNTU_CODENAME-$LLVM_VERSION main
 EOF
