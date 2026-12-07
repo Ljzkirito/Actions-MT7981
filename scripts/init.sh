@@ -7,8 +7,9 @@
 #   - 只保留 noble 的 apt 源与依赖
 #   - 去掉 Debian / 其它 Ubuntu 分支（bionic/focal/jammy/...）
 #   - 去掉国内网络（CHN_NET）判断与国内镜像，runner 不在大陆
-#   - 去掉了 runner 已经预装的 clang/llvm、git-core PPA、cli.github.com 源、
-#     yarn 源，以及 apt-transport-https/gnupg2 这类 noble 已内置的包
+#   - 去掉了 runner 已经预装的 clang/llvm、git-core PPA、cli.github.com 源，
+#     以及 apt-transport-https/gnupg2 这类 noble 已内置的包
+#   - 不再安装 node：镜像自带 Node（在 /usr/local/bin），本构建链路也不消费它
 #
 # 注意：脚本内统一使用 apt-get(8)。apt(8) 的 CLI 面向人机交互，非 tty 环境下
 # 会打印 "WARNING: apt does not have a stable CLI interface. Use with caution
@@ -39,7 +40,7 @@ UBUNTU_CODENAME="$VERSION_CODENAME"
 # ---------------------------------------------------------------------------
 # 版本策略
 #
-# GCC_VERSION / GO_VERSION / NODE_VERSION 只影响「主机侧」编译，跟固件里的
+# GCC_VERSION / GO_VERSION 只影响「主机侧」编译，跟固件里的
 # 交叉编译器无关：目标 GCC 由源码树里的 toolchain/gcc/Config.version 决定，
 # hanwckf 与 Yuzhii0718 两个仓库的默认值都是 8.4.0（从源码自行构建），
 # 改这里的 GCC_VERSION 不会改变固件的编译器版本。
@@ -55,13 +56,9 @@ UBUNTU_CODENAME="$VERSION_CODENAME"
 # ---------------------------------------------------------------------------
 GCC_VERSION="13"
 GO_VERSION="1.27"
-NODE_VERSION="24"
 
 ENABLE_LLVM="0"
 LLVM_VERSION="18"
-
-NODE_DISTRO="nodistro"
-NODE_KEY="nodesource-repo.gpg.key"
 
 echo "[INFO] Adding apt source lists..."
 
@@ -76,15 +73,10 @@ EOF
 	curl -fsSL "https://apt.llvm.org/llvm-snapshot.gpg.key" -o "/etc/apt/keyrings/llvm-toolchain.asc"
 fi
 
-# 只保留真正需要的两个第三方源：
-#   - nodesource：比 noble 自带 node 18 新，供 uglifyjs 等 JS 工具使用
+# 唯一保留的第三方源：
 #   - golang-backports：为 feeds 里的 golang 包提供较新的 host go
-# git（2.56）/ gh（2.106）runner 镜像已预装，不需要 git-core PPA 与 cli.github.com
-cat <<EOF >"/etc/apt/sources.list.d/nodesource.list"
-deb [signed-by=/etc/apt/keyrings/nodesource.asc] https://deb.nodesource.com/node_${NODE_VERSION}.x $NODE_DISTRO main
-EOF
-curl -fsSL "https://deb.nodesource.com/gpgkey/$NODE_KEY" -o "/etc/apt/keyrings/nodesource.asc"
-
+# git（2.56）/ gh（2.106）/ node（22）runner 镜像已预装，不需要 git-core PPA、
+# cli.github.com 与 nodesource —— 镜像的 node 在 /usr/local/bin，且构建链路不消费它
 cat <<EOF >"/etc/apt/sources.list.d/longsleep-ubuntu-golang-backports-$UBUNTU_CODENAME.list"
 deb [signed-by=/etc/apt/keyrings/golang-backports.asc] https://ppa.launchpadcontent.net/longsleep/golang-backports/ubuntu $UBUNTU_CODENAME main
 EOF
@@ -93,7 +85,7 @@ curl -fsSL "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x876b22ba887c
 # 只需要刷一次源：上面没有从基础源安装任何东西（noble 的 https 传输、
 # gnupg 都已经内置），原来的 "apt update -> 装 apt-transport-https/gnupg2
 # -> 再加源 -> 再 apt update" 属于纯浪费。
-# 第三方源（PPA / nodesource）偶发 503，失败时再重试一次，避免整个 job 挂掉。
+# 第三方源（launchpad PPA）偶发 503，失败时再重试一次，避免整个 job 挂掉。
 apt-get "${APT_OPTS[@]}" update || {
 	echo "[WARN] apt update failed, retrying once..."
 	sleep 5
@@ -112,7 +104,7 @@ apt-get "${APT_OPTS[@]}" install \
 	libtool libyaml-dev libz-dev lrzsz msmtp nano ninja-build p7zip-full patch \
 	pkgconf libpython3-dev python3 python3-pip python3-cryptography python3-docutils \
 	python3-ply python3-pyelftools python3-requests qemu-utils quilt re2c rsync scons \
-	sharutils squashfs-tools subversion swig texinfo uglifyjs unzip vim wget xmlto \
+	sharutils squashfs-tools subversion swig texinfo unzip vim wget xmlto \
 	zlib1g-dev zstd xxd
 
 # git 用镜像自带版本即可（2.56），缺失时才装
@@ -139,8 +131,6 @@ if [ "$ENABLE_LLVM" = "1" ]; then
 	done
 	ln -svf "/usr/lib/llvm-$LLVM_VERSION" "/usr/lib/llvm"
 fi
-
-apt-get "${APT_OPTS[@]}" install nodejs
 
 # host go：用 dpkg 查实际安装路径，避免 PPA 升级到 1.28 后硬编码路径失效
 apt-get "${APT_OPTS[@]}" install "golang-${GO_VERSION}-go"
@@ -208,10 +198,9 @@ echo "[INFO] Host toolchain summary:"
 echo "  gcc  : $(gcc -dumpversion) ($(gcc -dumpmachine))"
 echo "  g++  : $(g++ -dumpversion)"
 echo "  go   : $(go version 2>/dev/null || echo 'not installed')"
-# 镜像自带的 node 装在 /usr/local/bin，PATH 优先于 /usr/bin，所以这里要分行打印，
-# 否则只看 "node --version" 会误判成 nodesource 的 24 没装上。
+# node 不是本脚本装的，这里是镜像自带那份（/usr/local/bin）；顺带打印路径，
+# 免得以后又被 PATH 顺序误导。构建链路不消费 node，版本高低无所谓。
 echo "  node : $(node --version 2>/dev/null || echo 'n/a') @ $(command -v node || echo none)"
-echo "         $(/usr/bin/node --version 2>/dev/null || echo 'not installed') @ /usr/bin/node"
 echo "  upx  : $(upx --version 2>/dev/null | head -n1 || echo 'not installed')"
 
 echo "[SUCCESS] All dependencies have been installed."
