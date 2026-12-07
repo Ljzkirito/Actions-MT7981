@@ -50,28 +50,17 @@ UBUNTU_CODENAME="$VERSION_CODENAME"
 # —— GCC 14 起 C23 成为默认，implicit-function-declaration 变成 error，
 # 会把 21.02 的 host 工具（m4/bison/gmp/mpfr、elfutils 等）大面积编译失败。
 #
-# 不需要 LLVM/Clang：本构建链路（arm64 musl 交叉工具链 + 5.4 内核）没有任何
-# 一步调用 clang；镜像本身也已预装 clang 16/17/18。若以后确实要编译 BPF 目标
-# （clang -target bpf）再取消下面的开关。
+# 本链路不需要 LLVM/Clang：arm64 musl 交叉工具链 + 5.4 内核全程没有一步调用
+# clang（构建日志验证过），镜像本身也预装了 clang 16/17/18。若将来真要编 BPF
+# 目标（clang -target bpf），noble 官方仓库自带 clang/lld/llvm 18 与 19，
+# 直接 apt-get install clang-18 即可，只有 >= 20 才需要 apt.llvm.org 的快照源。
 # ---------------------------------------------------------------------------
 GCC_VERSION="13"
 GO_VERSION="1.27"
 
-ENABLE_LLVM="0"
-LLVM_VERSION="18"
-
 echo "[INFO] Adding apt source lists..."
 
 mkdir -p "/etc/apt/keyrings" "/etc/apt/sources.list.d" "/etc/apt/trusted.gpg.d"
-
-# noble 官方仓库自带 clang/lld/llvm 18，19 也已提供；只有 >= 20 才需要
-# apt.llvm.org 的每日快照源（~exp1，版本号带提交哈希，元数据天天变）
-if [ "$ENABLE_LLVM" = "1" ] && [ "$LLVM_VERSION" -gt 19 ]; then
-	cat <<EOF >"/etc/apt/sources.list.d/llvm-toolchain.list"
-deb [signed-by=/etc/apt/keyrings/llvm-toolchain.asc] https://apt.llvm.org/$UBUNTU_CODENAME/ llvm-toolchain-$UBUNTU_CODENAME-$LLVM_VERSION main
-EOF
-	curl -fsSL "https://apt.llvm.org/llvm-snapshot.gpg.key" -o "/etc/apt/keyrings/llvm-toolchain.asc"
-fi
 
 # 唯一保留的第三方源：
 #   - golang-backports：为 feeds 里的 golang 包提供较新的 host go
@@ -121,16 +110,6 @@ for i in "gcc-$GCC_VERSION" "g++-$GCC_VERSION" "gcc-ar-$GCC_VERSION" \
 done
 ln -svf "/usr/bin/g++" "/usr/bin/c++"
 [ -e "/usr/include/asm" ] || ln -svf "/usr/include/$(gcc -dumpmachine)/asm" "/usr/include/asm"
-
-if [ "$ENABLE_LLVM" = "1" ]; then
-	apt-get "${APT_OPTS[@]}" install \
-		"clang-$LLVM_VERSION" "libclang-$LLVM_VERSION-dev" \
-		"lld-$LLVM_VERSION" "liblld-$LLVM_VERSION-dev" "llvm-$LLVM_VERSION"
-	for i in "/usr/lib/llvm-$LLVM_VERSION/bin"/*; do
-		ln -svf "$i" "/usr/bin/${i##*/}"
-	done
-	ln -svf "/usr/lib/llvm-$LLVM_VERSION" "/usr/lib/llvm"
-fi
 
 # host go：用 dpkg 查实际安装路径，避免 PPA 升级到 1.28 后硬编码路径失效
 apt-get "${APT_OPTS[@]}" install "golang-${GO_VERSION}-go"
