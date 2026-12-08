@@ -144,7 +144,7 @@ case "$ADDITIONAL_PACKAGES" in
 	rm -rf package/helloworld/shadowsocks-libev && echo "removed package/helloworld/shadowsocks-libev"
 	replace_from_repo "$SBWML_REPO" package/helloworld v2ray-geodata kcptun shadowsocks-rust shadow-tls tuic-client naiveproxy
 	remove_upx_calls package/helloworld/mihomo package/helloworld/xray-core
-	git clone --depth=1 -b openwrt-21.02 "MosDNS_REPO" package/mosdns
+	git clone --depth=1 -b openwrt-21.02 "$MosDNS_REPO" package/mosdns
 	rm -rf package/helloworld/mosdns
 	remove_feed_duplicates package/mosdns
 	remove_feed_duplicates package/helloworld
@@ -172,7 +172,7 @@ case "$ADDITIONAL_PACKAGES" in
   all-sbwml)
     ADDITIONAL_CONFIGS+=(helloworld.config passwall.config passwall2.config other.config)
     git clone --depth=1 "$SBWML_REPO" package/helloworld
-    git clone --depth=1 -b openwrt-21.02 "MosDNS_REPO" package/mosdns
+    git clone --depth=1 -b openwrt-21.02 "$MosDNS_REPO" package/mosdns
     remove_feed_duplicates package/mosdns
     rm -rf package/helloworld/{smartdns,dae,luci-app-dae,daed,luci-app-daed,luci-app-homeproxy,momo,luci-app-momo,nikki,luci-app-nikki,shadowsocks-libev}
     sed -i 's/ +libopenssl-legacy//g' package/helloworld/shadowsocksr-libev/Makefile
