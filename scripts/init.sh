@@ -98,7 +98,7 @@ apt-get "${APT_OPTS[@]}" install \
 	libtool libyaml-dev libz-dev lrzsz msmtp nano ninja-build p7zip-full patch \
 	pkgconf libpython3-dev python3 python3-pip python3-cryptography python3-docutils \
 	python3-ply python3-pyelftools python3-requests qemu-utils quilt re2c rsync scons \
-	sharutils squashfs-tools subversion swig texinfo unzip vim wget xmlto \
+	sharutils squashfs-tools subversion swig texinfo uglifyjs unzip vim wget xmlto \
 	zlib1g-dev zstd xxd
 
 # git 用镜像自带版本即可（2.56），缺失时才装
@@ -135,15 +135,6 @@ else
 	exit 1
 fi
 
-# upx：镜像自带 4.2.2，这里用 5.3.0 换取更好的压缩率
-UPX_REV="5.3.0"
-curl -fLO "https://github.com/upx/upx/releases/download/v${UPX_REV}/upx-$UPX_REV-amd64_linux.tar.xz"
-tar -Jxf "upx-$UPX_REV-amd64_linux.tar.xz"
-rm -rf "/usr/bin/upx" "/usr/bin/upx-ucl"
-cp -fp "upx-$UPX_REV-amd64_linux/upx" "/usr/bin/upx-ucl"
-chmod 0755 "/usr/bin/upx-ucl"
-ln -svf "/usr/bin/upx-ucl" "/usr/bin/upx"
-
 # padjffs2：跟 24.10 分支对齐（原脚本拉的是 main，和 24.10 的镜像布局不完全同源）
 curl -fLO "https://raw.githubusercontent.com/openwrt/openwrt/openwrt-24.10/tools/padjffs2/src/padjffs2.c"
 gcc -Wall -Werror -o "padjffs2" "padjffs2.c"
@@ -176,10 +167,7 @@ echo "[INFO] Cleaning apt caches..."
 apt-get "${APT_OPTS[@]}" autoremove --purge
 apt-get -y -qq clean
 
-# go / node 由后续的 setup-go / setup-node 提供，这里不打印（root 下 PATH 也不同）
 echo "[INFO] Host toolchain summary:"
 echo "  gcc  : $(gcc -dumpversion) ($(gcc -dumpmachine))"
 echo "  g++  : $(g++ -dumpversion)"
-echo "  upx  : $(upx --version 2>/dev/null | head -n1 || echo 'not installed')"
-
 echo "[SUCCESS] All dependencies have been installed."
