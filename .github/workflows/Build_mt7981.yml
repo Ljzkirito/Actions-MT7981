@@ -62,6 +62,7 @@ env:
   FEEDS_CONF: feeds.conf.default
   DIY_P1_SH: diy-part1.sh
   DIY_P2_SH: diy-part2.sh
+  GOLANG_SH: golang.sh
   CONFIGURE_SH: configure-firmware.sh
   UPLOAD_BIN_DIR: false
   UPLOAD_RELEASE: true
@@ -141,6 +142,14 @@ jobs:
         echo "CONFIG_FILE=$CONFIG_FILE" >> "$GITHUB_ENV"
         git clone -b $REPO_BRANCH --depth=1 $REPO_URL ImmortalWrt
         ln -sf /workdir/ImmortalWrt $GITHUB_WORKSPACE/ImmortalWrt
+
+    - name: Configure golang-bootstrap
+      env:
+        GOLANG_BOOTSTRAP_ROOT: ${{ steps.setup-go.outputs.GOROOT }}
+      run: |
+        echo "Installed Go version: ${{ steps.setup-go.outputs.go-version }}"
+        bash "$GITHUB_WORKSPACE/scripts/$GOLANG_SH" "$GITHUB_WORKSPACE/configs/$CONFIG_FILE"
+        grep GOLANG "$GITHUB_WORKSPACE/configs/$CONFIG_FILE" || true
 
     - name: Apply patches
       run: |
@@ -300,6 +309,9 @@ jobs:
              - Variant：default
              - Version：2025 or SP1
         EOF
+
+        # Strip the YAML block indentation so the release body renders as Markdown, not a code block
+        sed -i 's/^        //' release.txt
 
         echo "status=success" >> $GITHUB_OUTPUT
         mv ImmortalWrt/.config ImmortalWrt/build.config

@@ -82,7 +82,7 @@ apt-get "${APT_OPTS[@]}" install \
 	libtool libyaml-dev libz-dev lrzsz msmtp nano ninja-build p7zip-full patch \
 	pkgconf libpython3-dev python3 python3-pip python3-cryptography python3-docutils \
 	python3-ply python3-pyelftools python3-requests qemu-utils quilt re2c rsync scons \
-	sharutils squashfs-tools subversion swig texinfo unzip vim wget xmlto \
+	sharutils squashfs-tools subversion swig texinfo uglifyjs unzip vim wget xmlto \
 	zlib1g-dev zstd xxd
 
 # git 用镜像自带版本即可（2.56），缺失时才装
@@ -141,7 +141,6 @@ echo "[INFO] Cleaning apt caches..."
 apt-get "${APT_OPTS[@]}" autoremove --purge
 apt-get -y -qq clean
 
-# go / node 由后续的 setup-go / setup-node 提供，这里不打印（root 下 PATH 也不同）
 echo "[INFO] Host toolchain summary:"
 echo "  gcc  : $(gcc -dumpversion) ($(gcc -dumpmachine))"
 echo "  g++  : $(g++ -dumpversion)"
