@@ -98,36 +98,33 @@ jobs:
       uses: actions/checkout@v7
 
     - name: Initialization environment
-      timeout-minutes: 30
+      timeout-minutes: 15
       env:
         DEBIAN_FRONTEND: noninteractive
       run: |
         # 释放 runner 上与本构建无关的预装 SDK（约 20 GB，nvme 盘上更快）
         sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
-                    /usr/local/share/boost "${AGENT_TOOLSDIRECTORY:-/opt/hostedtoolcache}/CodeQL"
-        # sudo 默认 env_reset，用 -E 才把 DEBIAN_FRONTEND 传进去；脚本内部也会再 export 一次
+                    "${AGENT_TOOLSDIRECTORY:-/opt/hostedtoolcache}/CodeQL" \
+                    /usr/local/share/{chromium,powershell,vcpkg}
         sudo -E bash "$GITHUB_WORKSPACE/scripts/init.sh"
         sudo -E systemctl daemon-reload
         sudo timedatectl set-timezone "$TZ"
         sudo mkdir -p /workdir
         sudo chown "$USER:$(id -g)" /workdir
 
-    # go / node 不再由 init.sh 用 apt 安装，改为注入 runner 的 toolcache 版本：
-    # PATH 只对后续 step 生效，所以这两步必须排在 Initialization environment 之后、
-    # 任何真正用到 go/node 的编译步骤之前。
     - name: Setup Go toolchain
       id: setup-go
       uses: actions/setup-go@v7
       with:
-        go-version: 'stable'
+        go-version: 'oldstable'
         check-latest: false
         cache: false
 
-    - name: Setup Node.js toolchain
-      uses: actions/setup-node@v7
+    - name: Install UPX
+      uses: crazy-max/ghaction-upx@v4
       with:
-        node-version: '*'
-        check-latest: false
+        version: latest
+        install-only: true
 
     - name: Clone source code
       working-directory: /workdir
@@ -224,7 +221,7 @@ jobs:
 
     - name: Compile the firmware
       id: compile
-      timeout-minutes: 180
+      timeout-minutes: 240
       run: |
         cd ImmortalWrt
         echo -e "$(nproc) thread compile"
@@ -301,7 +298,7 @@ jobs:
           1. https://github.com/hanwckf/bl-mt798x
           2. https://github.com/Yuzhii0718/bl-mt798x-dhcpd
              - Variant：default
-             - Version：SP1 (or enable _MT7986_TRNG_NS_ACCESS)
+             - Version：2025 or SP1
         EOF
 
         echo "status=success" >> $GITHUB_OUTPUT
