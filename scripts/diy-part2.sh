@@ -22,6 +22,14 @@ MosDNS_REPO="https://github.com/sbwml/luci-app-mosdns"
 NIKKI_REPO="https://github.com/nikkinikki-org/OpenWrt-nikki"
 
 # ---------------------------------------------------------------------------
+# Build knobs
+# ---------------------------------------------------------------------------
+# Major.minor of the Go toolchain that "golang/host" resolves to (the 25.12
+# feeds default to 1.26). Must match a golangX.Y package shipped in
+# feeds/packages/lang/golang; bump this line when a newer one lands upstream.
+GO_VERSION="1.27"
+
+# ---------------------------------------------------------------------------
 # Remove feed copies of packages provided by a locally cloned repo
 # ---------------------------------------------------------------------------
 remove_feed_duplicates() {
@@ -120,6 +128,33 @@ fi
 # Update rust latest version
 rm -rf feeds/packages/lang/rust && echo "Update rust latest version"
 git clone https://github.com/sbwml/packages_lang_rust feeds/packages/lang/rust
+
+# ---------------------------------------------------------------------------
+# Switch the default Go version (golang/host) to $GO_VERSION
+# ---------------------------------------------------------------------------
+# feeds/packages/lang/golang/golang/Makefile is only a forwarding package:
+# HOST_BUILD_DEPENDS:=golang$(GO_DEFAULT_VERSION)/host. Packages that write
+# PKG_BUILD_DEPENDS:=golang/host (xray-core etc.) therefore resolve through
+# GO_DEFAULT_VERSION, so this single sed moves all of them to $GO_VERSION;
+# golang$GO_VERSION already ships in the 25.12 feeds, it is just not the
+# default there.
+#
+# A wrong GO_VERSION (typo, or bumped before the feed ships that release) only
+# raises a warning and skips the edit: the build then continues on the feed
+# default 1.26 instead of failing the whole run. "::warning::" is a GitHub
+# Actions workflow command, so the notice also shows up as an annotation on the
+# run summary instead of only in the raw log.
+GOLANG_DIR=feeds/packages/lang/golang
+if [ -d "$GOLANG_DIR/golang$GO_VERSION" ]; then
+  sed -i -E "s/^GO_DEFAULT_VERSION[[:space:]]*:=.*/GO_DEFAULT_VERSION:=$GO_VERSION/" "$GOLANG_DIR/golang-values.mk"
+  if grep -qxF "GO_DEFAULT_VERSION:=$GO_VERSION" "$GOLANG_DIR/golang-values.mk"; then
+    echo "golang/host 默认版本切换为 $GO_VERSION"
+  else
+    echo "::warning title=golang::未在 $GOLANG_DIR/golang-values.mk 中找到 GO_DEFAULT_VERSION，保持 feed 默认版本编译"
+  fi
+else
+  echo "::warning title=golang::$GOLANG_DIR/golang$GO_VERSION 不存在（feed 里还没有 Go $GO_VERSION），保持 feed 默认版本编译"
+fi
 
 # ---------------------------------------------------------------------------
 # Additional packages (workflow input ADDITIONAL_PACKAGES)
