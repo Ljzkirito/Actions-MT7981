@@ -3,14 +3,17 @@
 #
 # Copyright (C) ImmortalWrt.org
 #
-# Simplified for Ubuntu 24.04 (noble) GitHub Actions runners:
+# 针对 Ubuntu 24.04 (noble) GitHub Actions runner 精简后的版本：
 #   - 只保留 noble 的 apt 源与依赖
 #   - 去掉 Debian / 其它 Ubuntu 分支（bionic/focal/jammy/...）
 #   - 去掉国内网络（CHN_NET）判断与国内镜像，runner 不在大陆
 #   - 去掉了 runner 已经预装的 clang/llvm、git-core PPA、cli.github.com 源，
 #     以及 apt-transport-https/gnupg2 这类 noble 已内置的包
-#   - 不再安装 go / node：改由 workflow 里的 setup-go / setup-node 提供，
-#     脚本里不装包、也不往 /usr/bin 建软链
+#   - 不再安装 go：由 workflow 的 actions/setup-go 提供，脚本里不装包、
+#     也不往 /usr/bin 建软链
+#   - 不单独装 node：apt 的 uglifyjs 依赖 nodejs，装它就顺带把 node 拉进来
+#   - 不再编译/安装 upx：由 workflow 的 crazy-max/ghaction-upx 提供
+#     （本仓库的包都做了 remove_upx_calls，upx 只是留在 PATH 上备用）
 #
 # 注意：脚本内统一使用 apt-get(8)。apt(8) 的 CLI 面向人机交互，非 tty 环境下
 # 会打印 "WARNING: apt does not have a stable CLI interface. Use with caution
@@ -74,7 +77,7 @@ EOF
 fi
 
 # 除上面可选的 LLVM 源外，不再添加任何第三方源：git（2.56）/ gh（2.106）镜像已
-# 预装，go 与 node 由 workflow 里的 setup-go / setup-node 注入，不在这里装。
+# 预装，go 由 workflow 的 setup-go 注入；脚本里既不装 go，也不改 /usr/bin 下的软链。
 
 # 只需要刷一次源：上面没有从基础源安装任何东西（noble 的 https 传输、
 # gnupg 都已经内置），原来的 "apt update -> 装 apt-transport-https/gnupg2
@@ -88,7 +91,9 @@ apt-get "${APT_OPTS[@]}" update || {
 
 echo "[INFO] Installing dependencies..."
 
-# clone-from-nothing 的构建需要的基础依赖
+# clone-from-nothing 的构建需要的基础依赖。
+# uglifyjs 是给编译期压缩前端 JS 用的宿主工具，noble 的 apt 包依赖 nodejs，
+# 所以这里不另装 node（workflow 里也没有 setup-node 步骤）。
 apt-get "${APT_OPTS[@]}" install \
 	ack antlr3 asciidoc autoconf automake autopoint binutils bison \
 	build-essential bzip2 ccache cmake cpio curl device-tree-compiler dos2unix ecj \
