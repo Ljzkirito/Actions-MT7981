@@ -6,7 +6,7 @@
 # See /LICENSE for more information.
 #
 # https://github.com/P3TERX/Actions-OpenWrt
-# File name: diy-part1.sh
+# 文件名：diy-part1.sh
 # 用途：OpenWrt DIY 脚本第 1 部分（feeds update 之前执行）
 #
 # 由工作流 step "Load custom feeds (DIY_P1_SH)" 调用：工作流先 cd 进
