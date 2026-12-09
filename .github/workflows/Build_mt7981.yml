@@ -5,8 +5,16 @@
 # See /LICENSE for more information.
 #
 # https://github.com/P3TERX/Actions-OpenWrt
-# 用途：用 GitHub Actions 云编译 OpenWrt / ImmortalWrt
-# 磁盘清理思路来自 https://github.com/klttr/ActionsBuildOpenWRT
+# 用途：用 GitHub Actions 云编译 OpenWrt
+# 硬盘释放来自于https://github.com/klttr/ActionsBuildOpenWRT
+#
+# 编译 ImmortalWrt（MTK SDK，openwrt-24.10-6.6 分支），一次产出 360 T7 与 WR30U。
+# 顺序上有两点不能改：
+#   1. setup-go / UPX 改的是"后续 step"的 PATH，必须排在真正用到它们的步骤
+#      之前（Configure golang-bootstrap 用 go，Compile 用 upx）
+#   2. "Configure golang-bootstrap" 必须在 "Download package" 之前 —— 它写的是
+#      configs/<cfg>.config，那一步会把该文件移成 ImmortalWrt/.config
+# 脚本细节见 scripts/ 下各文件头部的注释。
 
 name: Build mt7981
 
@@ -118,7 +126,9 @@ jobs:
         sudo mkdir -p /workdir
         sudo chown "$USER:$(id -g)" /workdir
 
-    # 用 runner 自带的工具缓存装 Go，只作为 golang 包的外部 bootstrap
+    # 宿主 Go：既给 feeds 里的 golang 包当 bootstrap 根（见 Configure golang-bootstrap），
+    # 也给少数在编译期调用 go 的 host 工具兜底。用 oldstable 而不是 stable，
+    # 避免刚发布的版本在绕不开的 host 工具链上翻车。
     - name: Setup Go toolchain
       id: setup-go
       uses: actions/setup-go@v7
@@ -127,7 +137,9 @@ jobs:
         check-latest: false
         cache: false
 
-    # 供上游 Makefile 里仍保留 upx 调用的包使用（本仓库会主动删掉部分调用）
+    # 只装不使用：个别包的 Makefile 仍会调用 upx，PATH 里没有它会直接报错。
+    # 本仓库还会对那些包做 remove_upx_calls（见 scripts/diy-part2.sh），
+    # 所以这里装的是"兜底"，不是压缩来源。
     - name: Install latest UPX
       uses: crazy-max/ghaction-upx@v4
       with:
@@ -138,6 +150,7 @@ jobs:
       working-directory: /workdir
       run: |
         df -hT $PWD
+        # REPO 输入决定源码仓库，同时决定用哪份配置；补丁目录在 Apply patches 里按同样的名字取
         if [ "${{ github.event.inputs.REPO }}" = "padavanonly" ]; then
           REPO_URL="$REPO_URL1"
           CONFIG_FILE="mt7981-padavanonly.config"
@@ -147,11 +160,10 @@ jobs:
         fi
         echo "REPO_URL=$REPO_URL" >> "$GITHUB_ENV"
         echo "CONFIG_FILE=$CONFIG_FILE" >> "$GITHUB_ENV"
-        # 浅克隆到 /workdir 再软链回工作区：编译产物不占工作区的磁盘配额
         git clone -b $REPO_BRANCH --depth=1 $REPO_URL ImmortalWrt
+        # 源码放 /workdir（nvme），工作区里留软链，后续 step 仍可用相对路径
         ln -sf /workdir/ImmortalWrt $GITHUB_WORKSPACE/ImmortalWrt
 
-    # 必须在 Download package（会把 configs/$CONFIG_FILE 移成 .config）之前
     - name: Configure golang-bootstrap
       env:
         GOLANG_BOOTSTRAP_ROOT: ${{ steps.setup-go.outputs.GOROOT }}
@@ -201,6 +213,7 @@ jobs:
           target/linux/mediatek/dts/mt7981b-qihoo-360t7.dts \
           target/linux/mediatek/dts/mt7981b-xiaomi-mi-router-common.dtsi
 
+    # 只缓存 toolchain/ccache，不改动构建产物；首次运行仍是完整编译。
     - name: Cache Toolchain
       uses: HiGarfield/cachewrtbuild@main
       if: github.event.inputs.Cache == 'true'
@@ -210,6 +223,7 @@ jobs:
         mixkey: 'aarch64'
         prefix: ${{ github.workspace }}/ImmortalWrt
 
+    # feeds update 之前：仓库根有 feeds.conf.default 就替换上游同名文件
     - name: Load custom feeds (DIY_P1_SH)
       run: |
         [ -e $FEEDS_CONF ] && mv $FEEDS_CONF ImmortalWrt/feeds.conf.default
@@ -223,6 +237,7 @@ jobs:
     - name: Install feeds
       run: cd ImmortalWrt && ./scripts/feeds install -a
 
+    # feeds install 之后：仓库根有 files/ 就覆盖进源码树，然后跑 diy-part2.sh
     - name: Load custom configuration (DIY_P2_SH)
       env:
         ADDITIONAL_PACKAGES: ${{ github.event.inputs.ADDITIONAL_PACKAGES }}
@@ -232,6 +247,7 @@ jobs:
         cd ImmortalWrt
         $GITHUB_WORKSPACE/scripts/$DIY_P2_SH
 
+    # 这里的输入永远优先于 configs/*.config 里的同名条目（脚本先删旧行再重写）
     - name: Configure firmware options
       env:
         LAN_IP: ${{ github.event.inputs.LanIP }}
@@ -247,10 +263,12 @@ jobs:
       id: package
       timeout-minutes: 90
       run: |
+        # 差分配置进 .config，defconfig 把上游默认值补全
         [ -e configs/$CONFIG_FILE ] && mv configs/$CONFIG_FILE ImmortalWrt/.config
         cd ImmortalWrt
         make defconfig
         make download -j8
+        # 小于 1KB 的多半是 404/超时留下的残file，留着会让后面的编译反复失败
         find dl -size -1024c -exec ls -l {} \;
         find dl -size -1024c -exec rm -f {} \;
 

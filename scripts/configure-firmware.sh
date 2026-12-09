@@ -31,19 +31,19 @@
 #      所以输入永远压过配置文件里的默认值）
 #   2. 源码树的 package/base-files/files/bin/config_generate —— 首次启动生成
 #      /etc/config/network 的模板，LAN IP 与静态接口的默认掩码都在这里
-#
-
 set -euo pipefail
 
-# GitHub Actions 一定在仓库根目录执行本步骤并设置 GITHUB_WORKSPACE；
-# 兜底分支让本地在仓库根目录直接运行也能工作。
+# GitHub Actions 总是在仓库根目录、且带 GITHUB_WORKSPACE 运行这一步；
+# 没设该变量时保持当前目录，这样在本地仓库根目录直接跑也能用。
 cd "${GITHUB_WORKSPACE:-$(pwd)}"
 
 [ -n "${CONFIG_FILE:-}" ] || { echo "错误：未设置 CONFIG_FILE" >&2; exit 1; }
 CONFIG_PATH="configs/$CONFIG_FILE"
 [ -f "$CONFIG_PATH" ] || { echo "错误：找不到配置文件 $CONFIG_PATH" >&2; exit 1; }
 
-# 先删掉下面这些选项的旧行，再重新追加，避免同一选项在配置里留下互相矛盾的副本
+# 先删掉下面这些选项的旧行，再重新追加，避免同一选项在配置里留下互相矛盾的副本。
+# kmod-zram 只删不写：它是 zram-swap 的依赖，选中 zram-swap 时会被自动带上，
+# 单独写 =y 反而会让"关掉 zram-swap"后还留一个没用的内核模块。
 for cfg in \
   CONFIG_MTK_MEMORY_SHRINK_AGGRESS \
   CONFIG_PACKAGE_kmod-zram \
