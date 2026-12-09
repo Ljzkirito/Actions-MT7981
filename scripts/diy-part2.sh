@@ -105,7 +105,7 @@ replace_from_repo() {
 
 # Replace Smartdns
 git clone --depth=1 -b lite https://github.com/Ljzkirito/smartdns-openwrt package/smartdns-custom
-rm -rf feeds/applications/luci-app-smartdns
+rm -rf feeds/luci/applications/luci-app-smartdns && echo "removed feeds/luci/applications/luci-app-smartdns"
 remove_feed_duplicates package/smartdns-custom
 
 # Replace luci-theme-argon
@@ -141,7 +141,7 @@ ADDITIONAL_CONFIGS=()
 # directory.
 WORKSPACE="${GITHUB_WORKSPACE:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 CONFIG_PATH="$WORKSPACE/configs/$CONFIG_FILE"
-[ -f "$CONFIG_PATH" ] || { echo "错误：找不到配置文件 $CONFIG_PATH" >&2; exit 0; }
+[ -f "$CONFIG_PATH" ] || { echo "错误：找不到配置文件 $CONFIG_PATH" >&2; exit 1; }
 
 case "$ADDITIONAL_PACKAGES" in
   helloworld)

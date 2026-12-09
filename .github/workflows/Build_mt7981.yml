@@ -334,9 +334,6 @@ jobs:
              - Version：2025
         EOF
 
-        # Strip the YAML block indentation so the release body renders as Markdown, not a code block
-        sed -i 's/^        //' release.txt
-
         echo "status=success" >> $GITHUB_OUTPUT
         mv ImmortalWrt/.config ImmortalWrt/build.config
 
@@ -353,7 +350,8 @@ jobs:
 
     - name: Remove old Releases and Workflows
       uses: ophub/delete-releases-workflows@main
-      if: env.UPLOAD_RELEASE == 'true' && !cancelled()
+      # 只在本次真出了固件时清理：编译失败不该动历史 Release 与运行记录
+      if: env.UPLOAD_RELEASE == 'true' && steps.compile.outputs.status == 'success' && !cancelled()
       with:
         delete_releases: true
         releases_keep_latest: 10
