@@ -5,8 +5,8 @@
 # See /LICENSE for more information.
 #
 # https://github.com/P3TERX/Actions-OpenWrt
-# Description: Build OpenWrt using GitHub Actions
-# 硬盘释放来自于https://github.com/klttr/ActionsBuildOpenWRT
+# 用途：用 GitHub Actions 云编译 OpenWrt / ImmortalWrt
+# 磁盘清理思路来自 https://github.com/klttr/ActionsBuildOpenWRT
 
 name: Build mt7981
 
@@ -14,14 +14,14 @@ on:
   workflow_dispatch:
     inputs:
       REPO:
-        description: 'Source repository'
+        description: '源码仓库'
         default: Yuzhii0718
         options:
           - padavanonly
           - Yuzhii0718
         type: choice
       ADDITIONAL_PACKAGES:
-        description: 'Additional packages'
+        description: '附加插件集'
         default: 'none'
         options:
           - 'none'
@@ -32,31 +32,31 @@ on:
           - 'all-sbwml'
         type: choice
       LanIP:
-        description: 'LAN IP Address (CIDR, e.g. 192.168.6.1/24; invalid input falls back to this default)'
+        description: 'LAN 地址（CIDR，例如 192.168.6.1/24；非法输入回退为下面的默认值）'
         default: '192.168.6.1/24'
         type: string
       MEMORY_512M:
-        description: '512M RAM device (patch DTS memory node from 256M to 512M)'
+        description: '512M 内存设备（把 DTS 的 memory 节点从 256M 改为 512M）'
         default: false
         type: boolean
       MEMORY_SHRINK_AGGRESS:
-        description: 'CONFIG_MTK_MEMORY_SHRINK_AGGRESS (For 256M device)'
+        description: 'CONFIG_MTK_MEMORY_SHRINK_AGGRESS（256M 内存设备建议开启）'
         default: true
         type: boolean
       ZRAM_SWAP:
-        description: 'Enable zram-swap (CONFIG_PACKAGE_zram-swap)'
+        description: '安装 zram-swap（自动带上 kmod-zram）'
         default: false
         type: boolean
       IPTV_PACKAGES:
-        description: 'Include IPTV packages (luci-app-msd_lite & luci-app-omcproxy)'
+        description: '安装 IPTV 包（luci-app-msd_lite 与 luci-app-omcproxy）'
         default: false
         type: boolean
       MTKHQOS:
-        description: 'Enable MTK HQoS (luci-app-eqos-mtk & mtkhqos_util)'
+        description: '安装 MTK HQoS（luci-app-eqos-mtk 与 mtkhqos_util）'
         default: false
         type: boolean
       Cache:
-        description: 'Using cache to speed up OpenWrt compilation.'
+        description: '使用缓存加速编译'
         default: false
         type: boolean
 
@@ -118,6 +118,7 @@ jobs:
         sudo mkdir -p /workdir
         sudo chown "$USER:$(id -g)" /workdir
 
+    # 用 runner 自带的工具缓存装 Go，只作为 golang 包的外部 bootstrap
     - name: Setup Go toolchain
       id: setup-go
       uses: actions/setup-go@v7
@@ -126,6 +127,7 @@ jobs:
         check-latest: false
         cache: false
 
+    # 供上游 Makefile 里仍保留 upx 调用的包使用（本仓库会主动删掉部分调用）
     - name: Install latest UPX
       uses: crazy-max/ghaction-upx@v4
       with:
@@ -145,9 +147,11 @@ jobs:
         fi
         echo "REPO_URL=$REPO_URL" >> "$GITHUB_ENV"
         echo "CONFIG_FILE=$CONFIG_FILE" >> "$GITHUB_ENV"
+        # 浅克隆到 /workdir 再软链回工作区：编译产物不占工作区的磁盘配额
         git clone -b $REPO_BRANCH --depth=1 $REPO_URL ImmortalWrt
         ln -sf /workdir/ImmortalWrt $GITHUB_WORKSPACE/ImmortalWrt
 
+    # 必须在 Download package（会把 configs/$CONFIG_FILE 移成 .config）之前
     - name: Configure golang-bootstrap
       env:
         GOLANG_BOOTSTRAP_ROOT: ${{ steps.setup-go.outputs.GOROOT }}
@@ -172,7 +176,7 @@ jobs:
         echo "Applying ${#PATCHES[@]} patch(es) from $PATCH_DIR to ImmortalWrt"
         cd ImmortalWrt
 
-        # Apply in filename order (001-..., 002-..., ...)
+        # 按文件名顺序应用（001-...、002-...）
         while IFS= read -r p; do
           echo "Applying patch: $(basename "$p")"
           patch -p1 --batch --forward < "$p"
@@ -180,6 +184,7 @@ jobs:
 
         echo "All patches from $PATCH_DIR applied successfully."
 
+    # 与源码仓库无关的可选补丁，放在 patch/512m/ 下
     - name: Apply 512M RAM device patch
       if: github.event.inputs.MEMORY_512M == 'true'
       run: |
@@ -191,7 +196,7 @@ jobs:
         echo "Applying 512M RAM patch: $(basename "$PATCH_FILE")"
         patch -p1 --batch --forward < "$PATCH_FILE"
 
-        # Verify both target DTS files now describe a 512M memory range.
+        # 校验两个目标 DTS 的 memory 范围确实已变成 512M
         grep -nF 'reg = <0 0x40000000 0 0x20000000>' \
           target/linux/mediatek/dts/mt7981b-qihoo-360t7.dts \
           target/linux/mediatek/dts/mt7981b-xiaomi-mi-router-common.dtsi
@@ -293,13 +298,13 @@ jobs:
       run: |
         echo "release_tag=$(date +"%Y.%m.%d-%H%M")" >> $GITHUB_OUTPUT
 
-        # Kernel version from the cloned source tree: include/kernel-<ver> -> LINUX_KERNEL_HASH-<full-ver> = <hash>
-        # Only numeric detail files (include/kernel-6.6) count; kernel-version.mk/kernel.mk are build scripts without hashes.
+        # 内核版本取自克隆下来的源码树：include/kernel-<ver> 里的 LINUX_KERNEL_HASH-<完整版本> = <hash>
+        # 只认带数字的明细文件（include/kernel-6.6）；kernel-version.mk / kernel.mk 是构建脚本，没有哈希行
         KERNEL_FILE=$(grep -l '^LINUX_KERNEL_HASH-[0-9]' ImmortalWrt/include/kernel-[0-9]* 2>/dev/null | sort -V | tail -n1)
         KERNEL_VERSION=$(sed -n 's/^LINUX_KERNEL_HASH-\([0-9][0-9.]*\)[[:space:]]*=.*/\1/p' "$KERNEL_FILE" 2>/dev/null | head -n1)
         KERNEL_VERSION="${KERNEL_VERSION:-unknown}"
 
-        # Source commit of the cloned tree (the exact code being built); fall back to the branch link
+        # 实际编译的那份代码的 commit；取不到时退回分支链接
         SOURCE_COMMIT=$(git -C ImmortalWrt rev-parse --short HEAD 2>/dev/null || true)
         if [ -n "$SOURCE_COMMIT" ]; then
           SOURCE_LINK="$REPO_URL/commit/$SOURCE_COMMIT"
@@ -319,7 +324,7 @@ jobs:
         - 内核版本: $KERNEL_VERSION
         - 管理地址: ${{ github.event.inputs.LanIP }}
         - 编译缓存: ${{ github.event.inputs.Cache }}
-        - Additional packages: ${{ github.event.inputs.ADDITIONAL_PACKAGES }}
+        - 附加插件集: ${{ github.event.inputs.ADDITIONAL_PACKAGES }}
         - MEMORY_SHRINK_AGGRESS: ${{ github.event.inputs.MEMORY_SHRINK_AGGRESS }}
         - MEMORY_512M: ${{ github.event.inputs.MEMORY_512M }}
         - ZRAM_SWAP: ${{ github.event.inputs.ZRAM_SWAP }}

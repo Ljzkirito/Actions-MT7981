@@ -5,49 +5,45 @@
 # This is free software, licensed under the MIT License.
 # See /LICENSE for more information.
 #
-# File name: golang.sh
-# Description: 把 actions/setup-go 装好的 Go 指定为 golang-bootstrap 的 GOROOT
+# 文件名：golang.sh
+# 作用：把 actions/setup-go 装好的 Go 指定为 golang 包的外部 bootstrap 根目录
 #
-# Go 本身由工作流的 actions/setup-go 安装（ubuntu-24.04 镜像的 tool cache 里
-# 已有 1.27.4，命中时零下载），它把 bin 加到 PATH，并把 `go env` 的结果作为
-# action outputs 输出，其中 GOROOT 就是我们需要的那个路径：
+# Go 由工作流里的 actions/setup-go 安装（`go-version: oldstable`），它把 go 加进
+# PATH，并把 GOROOT 等结果作为 action outputs 输出，工作流直接用该 output 传进来：
 #
 #   - name: Setup Go toolchain
 #     id: setup-go
 #     uses: actions/setup-go@v7
 #     with:
-#       go-version: '1.27.4'
+#       go-version: 'oldstable'
 #
-# 本脚本只做一件事：把那个 GOROOT 写进 configs/<name>.config，让 25.12 的
-# golang1.27 直接用它编译，跳过 golang-bootstrap 的五级自举。
+# 本脚本只做一件事：把那个 GOROOT 写进 configs/<配置文件>，对应
+# CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT，让 golang 包用它当 GOROOT_BOOTSTRAP。
 #
-# 用法:
-#   GOLANG_BOOTSTRAP_ROOT="$GOROOT" bash scripts/golang.sh configs/mt7981.config
-#   bash scripts/golang.sh configs/mt7981.config /opt/hostedtoolcache/go/1.27.4/x64
+# 用法：
+#   GOLANG_BOOTSTRAP_ROOT="$GOROOT" bash scripts/golang.sh configs/mt7981-xxx.config
+#   bash scripts/golang.sh configs/mt7981-xxx.config /opt/hostedtoolcache/go/x.y.z/x64
 #
-# 【为什么不覆盖 feeds/packages/lang/golang】
-#   25.12 的 feeds 在 adguardhome、cloudflared、tailscale、telegraf 等包里写死了
-#   PKG_BUILD_DEPENDS:=golang1.27/host；换成 sbwml 的单版本旧布局（包名只有
-#   "golang"）后名字对不上，会出现
-#     WARNING: ... has a build dependency on 'golang1.27/host', which does not exist
-#   而且 Go 的构建顺序失去保证（干净构建时会 go: command not found）。
-#   25.12 自带的 golang1.27 与 sbwml 27.x 同为 Go 1.27.4、PKG_HASH 一致，换也没收益。
+# 【这一步省掉了什么】
+#   diy-part2.sh 会把 feeds/packages/lang/golang 换成 sbwml/packages_lang_golang
+#   （27.x，Go 1.27.5）。该 Makefile 只在 BOOTSTRAP_ROOT_DIR 为空时下载
+#   go1.24.6.linux-<arch>.tar.gz 当 bootstrap；把 BOOTSTRAP_ROOT_DIR 指向
+#   setup-go 的 GOROOT 后，这份 bootstrap 包不再下载、也不再多编一遍，
+#   Host/Compile 直接用 runner 上的 Go 编出 1.27.5。
 #
-# 【为什么要跳过自举】
-#   golang-bootstrap 要用 1.4 → 1.17.13 → 1.20.14 → 1.22.12 → 1.24.13 连续编译
-#   五遍 Go，一次干净构建多花 60~100 分钟。CONFIG_GOLANG_BUILD_BOOTSTRAP=n 会让它
-#   变成空包：包还在、golang1.27 -> golang-bootstrap 依赖链完整（警告消失）但一次
-#   都不编译；golang1.27/Makefile 的 Host/Compile 里
-#     $(call GoCompiler/..., GOROOT_BOOTSTRAP="$(BOOTSTRAP_DIR)" ...)
-#   而 BOOTSTRAP_DIR 在 golang-version.mk 中正是
-#     BOOTSTRAP_DIR:=$(call qstrip,$(CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT))
-#   于是它拿 setup-go 的 Go 直接把 1.27.4 编一遍就完事。
+#   如果没换包（上游 24.10 自带 Go 1.23.12），这个选项只能替换最底层的
+#   go1.4 bootstrap，1.17.13 / 1.20.14 两级仍会照编，省下的时间有限 ——
+#   所以真正把自举砍掉的是「换包 + 这个选项」两件事一起做。
+#
+# 【换包与自举的关系】
+#   换包本身只是为了用上新版本（1.23.12 → 1.27.5），跟自举无关；两套布局的
+#   包名都叫 golang，替换后其他包的依赖不用改，所以脚本里不用动包名。
 #
 
 set -eu
 
 CONFIG_PATH="${1:-}"
-# 优先用第二个参数，其次 GOLANG_BOOTSTRAP_ROOT（工作流用 step env 传 action 输出）
+# 优先用第二个参数，其次 GOLANG_BOOTSTRAP_ROOT（工作流通过 step env 传 action 输出）
 BOOTSTRAP_ROOT="${2:-${GOLANG_BOOTSTRAP_ROOT:-}}"
 
 if [ -z "$CONFIG_PATH" ]; then
@@ -62,9 +58,8 @@ fi
 # ---------------------------------------------------------------------------
 # 1. 确认 GOROOT
 # ---------------------------------------------------------------------------
-# setup-go 只在请求的版本 < 1.9 时才导出 GOROOT——Go 1.10 起 go 命令会先按自身
-# 可执行文件路径推断 GOROOT（go.dev/doc/go1.10#goroot），解压到任意路径都能用。
-# 所以没拿到输出时退回 `go env GOROOT`：setup-go 的 Go 一定在 PATH 上，结果相同。
+# 没拿到 output 时退回 `go env GOROOT`：setup-go 装的 Go 一定在 PATH 上，
+# 两条途径得到的路径相同。
 if [ -z "$BOOTSTRAP_ROOT" ]; then
   BOOTSTRAP_ROOT="$(go env GOROOT 2>/dev/null || true)"
 fi
@@ -73,8 +68,8 @@ fi
   exit 1
 }
 
-# make.bash 会在源码树里构建，只读的纯二进制目录不够：GOROOT_BOOTSTRAP 必须是
-# 完整 GOROOT——bin/go 负责编译，src/ 提供标准库源码。
+# GOROOT_BOOTSTRAP 必须是完整 GOROOT：bin/go 负责编译，src/ 提供标准库源码，
+# 只有二进制的发行目录不够（make.bash 会重编标准库）。
 [ -x "$BOOTSTRAP_ROOT/bin/go" ] || {
   echo "错误：$BOOTSTRAP_ROOT/bin/go 不存在或不可执行" >&2
   exit 1
@@ -91,6 +86,10 @@ echo "[INFO] $GO_VERSION_STRING @ $BOOTSTRAP_ROOT"
 # 2. 写入配置
 # ---------------------------------------------------------------------------
 # 先删掉已有条目再追加，重复执行不会在配置里留下互相矛盾的重复行。
+#
+# CONFIG_GOLANG_BUILD_BOOTSTRAP 在 24.10 上游与 sbwml 27.x 里都没有对应选项
+# （defconfig 会直接忽略这一行），保留写入是为了让脚本在仍是两级 bootstrap
+# 布局的分支上也能达到「只留外部根目录、不额外自举」的效果。
 sed -i -e '/^# CONFIG_GOLANG_BUILD_BOOTSTRAP is not set$/d' \
        -e '/^CONFIG_GOLANG_BUILD_BOOTSTRAP=/d' \
        -e '/^# CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT is not set$/d' \
@@ -101,4 +100,4 @@ sed -i -e '/^# CONFIG_GOLANG_BUILD_BOOTSTRAP is not set$/d' \
   printf 'CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT="%s"\n' "$BOOTSTRAP_ROOT"
 } >> "$CONFIG_PATH"
 
-echo "[INFO] 已写入 $CONFIG_PATH：跳过 golang-bootstrap，改用 $BOOTSTRAP_ROOT"
+echo "[INFO] 已写入 $CONFIG_PATH：改用外部 bootstrap $BOOTSTRAP_ROOT"

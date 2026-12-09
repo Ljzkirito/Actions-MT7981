@@ -6,10 +6,11 @@
 # See /LICENSE for more information.
 #
 # https://github.com/P3TERX/Actions-OpenWrt
-# File name: diy-part1.sh
-# Description: OpenWrt DIY script part 1 (Before Update feeds)
+# 文件名：diy-part1.sh
+# 作用：feeds update 之前的定制（改动只在这里做，feeds 拉下来后再执行）
 #
 
-# 取消Dnsmasq缓存，由smartdns负责。不修改ttl
+# 取消 dnsmasq 缓存、把 DNS 交给 smartdns；不修改 TTL。
+# 当前未启用：需要时去掉注释即可。
 #sed -i 's/cachesize\t8000/cachesize\t0/g' package/network/services/dnsmasq/files/dhcp.conf
 #sed -i 's/mini_ttl\t3600/mini_ttl\t0/g' package/network/services/dnsmasq/files/dhcp.conf
