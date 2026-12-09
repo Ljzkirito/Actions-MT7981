@@ -146,7 +146,7 @@ ADDITIONAL_CONFIGS=()
 # 路径，下面的 sed/cat 与存在性检查就不用关心当前目录。
 WORKSPACE="${GITHUB_WORKSPACE:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 CONFIG_PATH="$WORKSPACE/configs/$CONFIG_FILE"
-[ -f "$CONFIG_PATH" ] || { echo "错误：找不到配置文件 $CONFIG_PATH" >&2; exit 0; }
+[ -f "$CONFIG_PATH" ] || { echo "错误：找不到配置文件 $CONFIG_PATH" >&2; exit 1; }
 
 case "$ADDITIONAL_PACKAGES" in
   helloworld)
