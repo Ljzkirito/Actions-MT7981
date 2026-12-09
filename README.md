@@ -5,7 +5,7 @@
 使用 GitHub Actions 云编译 **ImmortalWrt**（MediaTek MT7981 / Filogic 820）固件。一次构建同时产出 **360 T7** 与 **小米 WR30U** 两台设备的固件，并自动发布到 Releases。
 
 - 源码：[hanwckf/immortalwrt-mt798x](https://github.com/hanwckf/immortalwrt-mt798x)、[Yuzhii0718/immortalwrt-mt798x-hanwckf](https://github.com/Yuzhii0718/immortalwrt-mt798x-hanwckf)，分支 `openwrt-21.02`。
-- 基于 MTK SDK（Linux 5.4.284 内核、MTK Wi-Fi 驱动 7673），**不是** OpenWrt 主线，请勿与官方 23.05/24.10 固件混用。
+- 基于 MTK SDK（Linux 5.4 内核——`hanwckf` 源为 5.4.284、`Yuzhii0718` 源为 5.4.302；MTK Wi-Fi 驱动 7673），**不是** OpenWrt 主线，请勿与官方 23.05/24.10 固件混用。
 - 工作流派生自 [P3TERX/Actions-OpenWrt](https://github.com/P3TERX/Actions-OpenWrt)。
 
 ## 固件特性
