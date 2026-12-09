@@ -1,45 +1,49 @@
 #!/bin/bash
 #
-# Configure firmware options for the Actions-MT7981 build.
+# 按工作流输入配置固件选项（Actions-MT7981）。
 #
-# Called by .github/workflows/Build_mt7981.yml (step "Configure firmware options").
+# 由 .github/workflows/Build_mt7981.yml 的 "Configure firmware options" 步骤调用。
 #
-# Required environment:
-#   CONFIG_FILE            build config file name under configs/ in the repo root
-#   LAN_IP                 LAN IPv4 address in CIDR form (RFC 1918 private only,
-#                          e.g. 192.168.6.1/24); the prefix sets the LAN netmask
-#                          in package/base-files/files/bin/config_generate
+# 需要的环境变量：
+#   CONFIG_FILE            仓库根目录 configs/ 下的构建配置文件名
+#   LAN_IP                 CIDR 形式的 LAN IPv4 地址（仅 RFC 1918 私有地址，
+#                          如 192.168.6.1/24）；前缀决定
+#                          package/base-files/files/bin/config_generate 里的 LAN 掩码
 #   MEMORY_SHRINK_AGGRESS  true/false
 #   ZRAM_SWAP              true/false
 #   IPTV_PACKAGES          true/false
 #   MTKHQOS                true/false
 #
-# LAN_IP must be an RFC 1918 private address (10.0.0.0/8, 172.16.0.0/12 or
-# 192.168.0.0/16) with a /N prefix; the netmask in config_generate is derived
-# from that prefix (e.g. /24 -> 255.255.255.0). The prefix must be at least the
-# block prefix (/8, /12 or /16) so that the subnet stays inside RFC 1918, and at
-# most /30. The host bits must not be all 0 (network address) or all 1
-# (broadcast address); use a usable host address inside the subnet.
+# LAN_IP 必须是 RFC 1918 私有地址（10.0.0.0/8、172.16.0.0/12 或 192.168.0.0/16）
+# 且带 /N 前缀；config_generate 里的掩码由该前缀推导（例如 /24 → 255.255.255.0）。
+# 前缀不能小于该网段的块前缀（/8、/12、/16），否则子网会跨出 RFC 1918；最大 /30。
+# 主机位不能全 0（网络地址）或全 1（广播地址），要用子网内可分配的主机地址。
 #
-# If LAN_IP is invalid (wrong format, not an RFC 1918 address, a bad prefix, or
-# the network/broadcast address of its subnet), the script prints a warning and
-# falls back to DEFAULT_LAN_IP (192.168.6.1/24) instead of failing the build.
+# LAN_IP 非法时（格式错、不是 RFC 1918、前缀越界、或取了该子网的网络/广播地址），
+# 脚本打印警告并回退到 DEFAULT_LAN_IP（192.168.6.1/24），而不是让构建失败。
 #
-# Run it from the Actions-MT7981 repo root (GitHub Actions does). The script
-# changes into $GITHUB_WORKSPACE when set, otherwise it keeps the current
-# directory; configs/CONFIG_FILE and ImmortalWrt/ are resolved relative to it.
-
+# 在 Actions-MT7981 仓库根目录运行（GitHub Actions 就是这样）。设了
+# $GITHUB_WORKSPACE 时脚本会切到该目录，否则保持当前目录；
+# configs/CONFIG_FILE 与 ImmortalWrt/ 都相对它解析。
+#
+# 只改两层东西：
+#   1. configs/<CONFIG_FILE> 里与下面几个选项有关的行（先删旧行再按输入重写，
+#      所以输入永远压过配置文件里的默认值）
+#   2. 源码树的 package/base-files/files/bin/config_generate —— 首次启动生成
+#      /etc/config/network 的模板，LAN IP 与静态接口的默认掩码都在这里
 set -euo pipefail
 
-# GitHub Actions always runs this step from the repository root with
-# GITHUB_WORKSPACE set; the fallback keeps local runs working from the repo root.
+# GitHub Actions 总是在仓库根目录、且带 GITHUB_WORKSPACE 运行这一步；
+# 没设该变量时保持当前目录，这样在本地仓库根目录直接跑也能用。
 cd "${GITHUB_WORKSPACE:-$(pwd)}"
 
 [ -n "${CONFIG_FILE:-}" ] || { echo "错误：未设置 CONFIG_FILE" >&2; exit 1; }
 CONFIG_PATH="configs/$CONFIG_FILE"
 [ -f "$CONFIG_PATH" ] || { echo "错误：找不到配置文件 $CONFIG_PATH" >&2; exit 1; }
 
-# Remove stale entries for every option governed below, then append fresh ones
+# 先删掉下面这些选项的旧行，再重新追加，避免同一选项在配置里留下互相矛盾的副本。
+# kmod-zram 只删不写：它是 zram-swap 的依赖，选中 zram-swap 时会被自动带上，
+# 单独写 =y 反而会让"关掉 zram-swap"后还留一个没用的内核模块。
 for cfg in \
   CONFIG_MTK_MEMORY_SHRINK_AGGRESS \
   CONFIG_PACKAGE_kmod-zram \
@@ -51,7 +55,7 @@ for cfg in \
   sed -i "/$cfg/d" "$CONFIG_PATH"
 done
 
-# Make sure appends start on a new line even if the file has no trailing newline
+# 原文件末尾没有换行时也保证新追加的内容从新的一行开始
 printf '\n' >> "$CONFIG_PATH"
 
 # CONFIG_MTK_MEMORY_SHRINK_AGGRESS
@@ -61,14 +65,14 @@ else
   echo "# CONFIG_MTK_MEMORY_SHRINK_AGGRESS is not set" >> "$CONFIG_PATH"
 fi
 
-# zram-swap (kmod-zram is pulled in automatically as its dependency)
+# zram-swap（kmod-zram 作为它的依赖会被自动带上）
 if [ "${ZRAM_SWAP:-false}" = "true" ]; then
   echo "CONFIG_PACKAGE_zram-swap=y" >> "$CONFIG_PATH"
 else
   echo "# CONFIG_PACKAGE_zram-swap is not set" >> "$CONFIG_PATH"
 fi
 
-# IPTV (luci-app-msd_lite + luci-app-omcproxy)
+# IPTV（luci-app-msd_lite + luci-app-omcproxy）
 if [ "${IPTV_PACKAGES:-false}" = "true" ]; then
   echo "CONFIG_PACKAGE_luci-app-msd_lite=y" >> "$CONFIG_PATH"
   echo "CONFIG_PACKAGE_luci-app-omcproxy=y" >> "$CONFIG_PATH"
@@ -77,7 +81,7 @@ else
   echo "# CONFIG_PACKAGE_luci-app-omcproxy is not set" >> "$CONFIG_PATH"
 fi
 
-# MTK HQoS (luci-app-eqos-mtk + mtkhqos_util)
+# MTK HQoS（luci-app-eqos-mtk + mtkhqos_util）
 if [ "${MTKHQOS:-false}" = "true" ]; then
   echo "CONFIG_PACKAGE_luci-app-eqos-mtk=y" >> "$CONFIG_PATH"
   echo "CONFIG_PACKAGE_mtkhqos_util=y" >> "$CONFIG_PATH"
@@ -88,12 +92,12 @@ fi
 
 grep -n -E "CONFIG_(MTK_MEMORY_SHRINK_AGGRESS|PACKAGE_kmod-zram|PACKAGE_zram-swap|PACKAGE_luci-app-msd_lite|PACKAGE_luci-app-omcproxy|PACKAGE_luci-app-eqos-mtk|PACKAGE_mtkhqos_util)" "$CONFIG_PATH" || true
 
-# LAN IP: CIDR notation (RFC 1918 private address + prefix), e.g. 192.168.6.1/24.
+# LAN IP：CIDR 形式（RFC 1918 私有地址 + 前缀），例如 192.168.6.1/24。
 DEFAULT_LAN_IP="192.168.6.1/24"
 LAN_CIDR_RE='^((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])/[0-9]{1,2}$'
 
-# Parse "<private IPv4>/<prefix>" into LAN_ADDR, PREFIX and NETMASK.
-# Prints a Chinese warning and returns 1 when the input is invalid.
+# 把「私有 IPv4/前缀」解析成 LAN_ADDR、PREFIX、NETMASK。
+# 输入非法时打印中文警告并返回 1。
 lan_parse() {
   local input=$1 addr prefix ip1 ip2 ip3 ip4 min_prefix mask
   local ip_int host_bits host_mask host_part
@@ -123,7 +127,7 @@ lan_parse() {
     return 1
   fi
 
-  # The host bits must not be all 0 (network address) or all 1 (broadcast address).
+  # 主机位不能全为 0（网络地址）或全为 1（广播地址）。
   host_bits=$((32 - prefix))
   host_mask=$(( (1 << host_bits) - 1 ))
   ip_int=$(( (ip1 << 24) | (ip2 << 16) | (ip3 << 8) | ip4 ))
@@ -144,7 +148,7 @@ lan_parse() {
   return 0
 }
 
-# Invalid input falls back to the default instead of failing the build.
+# 输入非法时回退到默认值，而不是让构建失败。
 LAN_INPUT="${LAN_IP:-$DEFAULT_LAN_IP}"
 if ! lan_parse "$LAN_INPUT"; then
   echo "警告：LanIP 输入无效，已回退到默认值 $DEFAULT_LAN_IP" >&2
@@ -159,7 +163,7 @@ grep -qE '192\.168\.[0-9]{1,3}\.1' "$CONFIG_GENERATE" || {
   exit 1
 }
 
-# Replace the LAN IP defaults and the default static-interface netmask.
+# 替换默认 LAN IP 与默认静态接口掩码。
 sed -i -E "s/192\.168\.[0-9]{1,3}\.1\b/$LAN_ADDR/g" "$CONFIG_GENERATE"
 sed -i -E 's|netm=\$\{netmask:-"255\.255\.255\.0"\}|netm=${netmask:-"'"$NETMASK"'"}|' "$CONFIG_GENERATE"
 grep -qF "netm=\${netmask:-\"$NETMASK\"}" "$CONFIG_GENERATE" || {

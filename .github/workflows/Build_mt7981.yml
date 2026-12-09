@@ -5,8 +5,16 @@
 # See /LICENSE for more information.
 #
 # https://github.com/P3TERX/Actions-OpenWrt
-# Description: Build OpenWrt using GitHub Actions
+# 用途：用 GitHub Actions 云编译 OpenWrt
 # 硬盘释放来自于https://github.com/klttr/ActionsBuildOpenWRT
+#
+# 编译 ImmortalWrt（MTK SDK，openwrt-21.02 分支），一次产出 360 T7 与 WR30U。
+# 顺序上有两点不能改：
+#   1. setup-go / UPX 改的是"后续 step"的 PATH，必须排在真正用到它们的步骤
+#      之前（Configure golang-bootstrap 用 go，Compile 用 upx）
+#   2. "Configure golang-bootstrap" 必须在 "Download package" 之前 —— 它写的是
+#      configs/<cfg>.config，那一步会把该文件移成 ImmortalWrt/.config
+# 脚本细节见 scripts/ 下各文件头部的注释。
 
 name: Build mt7981
 
@@ -14,14 +22,14 @@ on:
   workflow_dispatch:
     inputs:
       REPO:
-        description: 'Source repository'
+        description: '源码仓库'
         default: Yuzhii0718
         options:
           - hanwckf
           - Yuzhii0718
         type: choice
       ADDITIONAL_PACKAGES:
-        description: 'Additional packages'
+        description: '附加插件集'
         default: 'none'
         options:
           - 'none'
@@ -31,27 +39,27 @@ on:
           - 'all-sbwml'
         type: choice
       LanIP:
-        description: 'LAN IP Address (CIDR, e.g. 192.168.6.1/24; invalid input falls back to this default)'
+        description: 'LAN 地址（CIDR，例如 192.168.6.1/24；非法输入回退为下面的默认值）'
         default: '192.168.6.1/24'
         type: string
       MEMORY_SHRINK_AGGRESS:
-        description: 'CONFIG_MTK_MEMORY_SHRINK_AGGRESS (For 256M device)'
+        description: 'CONFIG_MTK_MEMORY_SHRINK_AGGRESS（256M 内存设备建议开启）'
         default: true
         type: boolean
       ZRAM_SWAP:
-        description: 'Enable zram-swap (CONFIG_PACKAGE_zram-swap)'
+        description: '安装 zram-swap（自动带上 kmod-zram）'
         default: false
         type: boolean
       IPTV_PACKAGES:
-        description: 'Include IPTV packages (luci-app-msd_lite & luci-app-omcproxy)'
+        description: '安装 IPTV 包（luci-app-msd_lite 与 luci-app-omcproxy）'
         default: false
         type: boolean
       MTKHQOS:
-        description: 'Enable MTK HQoS (luci-app-eqos-mtk & mtkhqos_util)'
+        description: '安装 MTK HQoS（luci-app-eqos-mtk 与 mtkhqos_util）'
         default: false
         type: boolean
       Cache:
-        description: 'Using cache to speed up OpenWrt compilation.'
+        description: '使用缓存加速编译'
         default: false
         type: boolean
 
@@ -113,6 +121,9 @@ jobs:
         sudo mkdir -p /workdir
         sudo chown "$USER:$(id -g)" /workdir
 
+    # 宿主 Go：既给 feeds 里的 golang 包当 bootstrap 根（见 Configure golang-bootstrap），
+    # 也给少数在编译期调用 go 的 host 工具兜底。用 oldstable 而不是 stable，
+    # 避免刚发布的版本在绕不开的 host 工具链上翻车。
     - name: Setup Go toolchain
       id: setup-go
       uses: actions/setup-go@v7
@@ -121,6 +132,9 @@ jobs:
         check-latest: false
         cache: false
 
+    # 只装不使用：个别包的 Makefile 仍会调用 upx，PATH 里没有它会直接报错。
+    # 本仓库还会对那些包做 remove_upx_calls（见 scripts/diy-part2.sh），
+    # 所以这里装的是"兜底"，不是压缩来源。
     - name: Install latest UPX
       uses: crazy-max/ghaction-upx@v4
       with:
@@ -131,6 +145,7 @@ jobs:
       working-directory: /workdir
       run: |
         df -hT $PWD
+        # REPO 输入决定源码仓库，同时决定用哪份配置；补丁目录在 Apply patches 里按同样的名字取
         if [ "${{ github.event.inputs.REPO }}" = "hanwckf" ]; then
           REPO_URL="$REPO_URL1"
           CONFIG_FILE="mt7981-hanwckf.config"
@@ -141,6 +156,7 @@ jobs:
         echo "REPO_URL=$REPO_URL" >> "$GITHUB_ENV"
         echo "CONFIG_FILE=$CONFIG_FILE" >> "$GITHUB_ENV"
         git clone -b $REPO_BRANCH --depth=1 $REPO_URL ImmortalWrt
+        # 源码放 /workdir（nvme），工作区里留软链，后续 step 仍可用相对路径
         ln -sf /workdir/ImmortalWrt $GITHUB_WORKSPACE/ImmortalWrt
 
     - name: Configure golang-bootstrap
@@ -167,7 +183,7 @@ jobs:
         echo "Applying ${#PATCHES[@]} patch(es) from $PATCH_DIR to ImmortalWrt"
         cd ImmortalWrt
 
-        # Apply in filename order (001-..., 002-..., ...)
+        # 按文件名顺序应用（001-...、002-...）
         while IFS= read -r p; do
           echo "Applying patch: $(basename "$p")"
           patch -p1 --batch --forward < "$p"
@@ -175,6 +191,7 @@ jobs:
 
         echo "All patches from $PATCH_DIR applied successfully."
 
+    # 只缓存 toolchain/ccache，不改动构建产物；首次运行仍是完整编译。
     - name: Cache Toolchain
       uses: HiGarfield/cachewrtbuild@main
       if: github.event.inputs.Cache == 'true'
@@ -184,6 +201,7 @@ jobs:
         mixkey: 'aarch64'
         prefix: ${{ github.workspace }}/ImmortalWrt
 
+    # feeds update 之前：仓库根有 feeds.conf.default 就替换上游同名文件
     - name: Load custom feeds (DIY_P1_SH)
       run: |
         [ -e $FEEDS_CONF ] && mv $FEEDS_CONF ImmortalWrt/feeds.conf.default
@@ -197,6 +215,7 @@ jobs:
     - name: Install feeds
       run: cd ImmortalWrt && ./scripts/feeds install -a
 
+    # feeds install 之后：仓库根有 files/ 就覆盖进源码树，然后跑 diy-part2.sh
     - name: Load custom configuration (DIY_P2_SH)
       env:
         ADDITIONAL_PACKAGES: ${{ github.event.inputs.ADDITIONAL_PACKAGES }}
@@ -206,6 +225,7 @@ jobs:
         cd ImmortalWrt
         $GITHUB_WORKSPACE/scripts/$DIY_P2_SH
 
+    # 这里的输入永远优先于 configs/*.config 里的同名条目（脚本先删旧行再重写）
     - name: Configure firmware options
       env:
         LAN_IP: ${{ github.event.inputs.LanIP }}
@@ -221,10 +241,12 @@ jobs:
       id: package
       timeout-minutes: 90
       run: |
+        # 差分配置进 .config，defconfig 把上游默认值补全
         [ -e configs/$CONFIG_FILE ] && mv configs/$CONFIG_FILE ImmortalWrt/.config
         cd ImmortalWrt
         make defconfig
         make download -j8
+        # 小于 1KB 的多半是 404/超时留下的残file，留着会让后面的编译反复失败
         find dl -size -1024c -exec ls -l {} \;
         find dl -size -1024c -exec rm -f {} \;
 
@@ -272,11 +294,11 @@ jobs:
       run: |
         echo "release_tag=$(date +"%Y.%m.%d-%H%M")" >> $GITHUB_OUTPUT
 
-        # Kernel version from the cloned source tree: include/kernel-5.4 -> LINUX_KERNEL_HASH-5.4.xxx = <hash>
+        # 内核版本取自克隆下来的源码树：include/kernel-5.4 里的 LINUX_KERNEL_HASH-5.4.xxx = <hash>
         KERNEL_VERSION=$(sed -n 's/^LINUX_KERNEL_HASH-\([0-9][0-9.]*\)[[:space:]]*=.*/\1/p' ImmortalWrt/include/kernel-5.4 2>/dev/null | head -n1)
         KERNEL_VERSION="${KERNEL_VERSION:-unknown}"
 
-        # Source commit of the cloned tree (the exact code being built); fall back to the branch link
+        # 实际编译的那份代码的 commit；取不到时退回分支链接
         SOURCE_COMMIT=$(git -C ImmortalWrt rev-parse --short HEAD 2>/dev/null || true)
         if [ -n "$SOURCE_COMMIT" ]; then
           SOURCE_LINK="$REPO_URL/commit/$SOURCE_COMMIT"
@@ -296,7 +318,7 @@ jobs:
         - 内核版本: $KERNEL_VERSION
         - 管理地址: ${{ github.event.inputs.LanIP }}
         - 编译缓存: ${{ github.event.inputs.Cache }}
-        - Additional packages: ${{ github.event.inputs.ADDITIONAL_PACKAGES }}
+        - 附加插件集: ${{ github.event.inputs.ADDITIONAL_PACKAGES }}
         - MEMORY_SHRINK_AGGRESS: ${{ github.event.inputs.MEMORY_SHRINK_AGGRESS }}
         - ZRAM_SWAP: ${{ github.event.inputs.ZRAM_SWAP }}
         - IPTV_PACKAGES: ${{ github.event.inputs.IPTV_PACKAGES }}
@@ -310,7 +332,7 @@ jobs:
              - Version：2025 or SP1
         EOF
 
-        # Strip the YAML block indentation so the release body renders as Markdown, not a code block
+        # 去掉 YAML 块的整体缩进，否则 Release 正文会被当成代码块
         sed -i 's/^        //' release.txt
 
         echo "status=success" >> $GITHUB_OUTPUT
