@@ -50,26 +50,26 @@ UBUNTU_CODENAME="$VERSION_CODENAME"
 # （从源码自行构建，菜单里还可选 12.3.0 / 13.4.0 / 15.2.0），
 # 改这里的 GCC_VERSION 不会改变固件的编译器版本。
 #
-# Ubuntu 26.04 默认 gcc 已经升到 15，25.12 的 include/prereq-build.mk 只要求 >= 8。
-# 这里显式钉回 13（resolute 仍提供 13.4.0 / 14.3.0 / 15.2.0）而不是用镜像默认值：
-# GCC 14 起 C23 成为默认，implicit-function-declaration 变成 error，会把 25.12 的
-# host 工具（m4/bison/gmp/mpfr、elfutils 等）大面积编译失败。
+# Ubuntu 26.04 默认 gcc 就是 15（另有 13.4.0 / 14.3.0 可选），25.12 的
+# include/prereq-build.mk 只要求 >= 8。这里跟随镜像默认钉 15；若某个 host 工具因
+# GCC 14+ 的 C23 默认（implicit-function-declaration 变 error）编不过，把
+# GCC_VERSION 退到 14 或 13 即可，其它地方不用动。
 #
 # 不需要 LLVM/Clang：本构建链路（arm64 musl 交叉工具链 + 6.12 内核）没有任何
 # 一步调用 clang；镜像本身也已预装 clang 20/21/22。若以后确实要编译 BPF 目标
-# （clang -target bpf）再取消下面的开关（resolute 自带 20/21/22，>= 23 才需要快照源）。
+# （clang -target bpf）再取消下面的开关（resolute 自带 20/21/22，23 起走快照源）。
 # ---------------------------------------------------------------------------
-GCC_VERSION="13"
+GCC_VERSION="15"
 
 ENABLE_LLVM="0"
-LLVM_VERSION="22"
+LLVM_VERSION="23"
 
 echo "[INFO] Adding apt source lists..."
 
 mkdir -p "/etc/apt/keyrings" "/etc/apt/sources.list.d" "/etc/apt/trusted.gpg.d"
 
-# resolute 官方仓库自带 clang/lld/llvm 20、21、22；只有 >= 23 才需要
-# apt.llvm.org 的每日快照源（~exp1，版本号带提交哈希，元数据天天变）
+# resolute 官方仓库自带 clang/lld/llvm 20、21、22；23 只能用 apt.llvm.org 的
+# 每日快照源（~exp1，版本号带提交哈希，元数据天天变），套件名已按 resolute 接好
 if [ "$ENABLE_LLVM" = "1" ] && [ "$LLVM_VERSION" -gt 22 ]; then
 	cat <<EOF >"/etc/apt/sources.list.d/llvm-toolchain.list"
 deb [signed-by=/etc/apt/keyrings/llvm-toolchain.asc] https://apt.llvm.org/$UBUNTU_CODENAME/ llvm-toolchain-$UBUNTU_CODENAME-$LLVM_VERSION main
@@ -106,7 +106,7 @@ apt-get "${APT_OPTS[@]}" install \
 # git 用镜像自带版本即可（2.56），缺失时才装
 command -v git >/dev/null 2>&1 || apt-get "${APT_OPTS[@]}" install git
 
-# host gcc：钉版本 + 建立无版本号软链（镜像默认已是 15，这里钉回 13）
+# host gcc：钉版本 + 建立无版本号软链（与镜像默认一致，都是 15）
 apt-get "${APT_OPTS[@]}" install \
 	"gcc-$GCC_VERSION" "g++-$GCC_VERSION" \
 	"gcc-$GCC_VERSION-multilib" "g++-$GCC_VERSION-multilib"
