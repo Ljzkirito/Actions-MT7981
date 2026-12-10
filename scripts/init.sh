@@ -8,12 +8,12 @@
 #   - 去掉 Debian / 其它 Ubuntu 分支（bionic/focal/jammy/...）
 #   - 去掉国内网络（CHN_NET）判断与国内镜像，runner 不在大陆
 #   - 去掉了 runner 已经预装的 clang/llvm、git-core PPA、cli.github.com 源，
-#     以及 apt-transport-https/gnupg2 这类 noble 已内置的包
+#     以及 apt-transport-https/gnupg2 这类 resolute 已内置的包
 #   - 不再安装 go：由 workflow 的 actions/setup-go 提供，脚本里不装包、
 #     也不往 /usr/bin 建软链
 #   - 不装 node，也不装 uglifyjs：LuCI 的 JS 压缩用 luci.mk 的 jsmin（host C 工具）
 #   - 不再编译/安装 upx：由 workflow 的 crazy-max/ghaction-upx 提供
-#     （diy-part2.sh 对 mihomo / xray-core 做了 remove_upx_calls，upx 只留在 PATH 备用）
+#     （diy-part2.sh 会对部分包做 remove_upx_calls，upx 只留在 PATH 备用）
 #
 # 注意：脚本内统一使用 apt-get(8)。apt(8) 的 CLI 面向人机交互，非 tty 环境下
 # 会打印 "WARNING: apt does not have a stable CLI interface. Use with caution

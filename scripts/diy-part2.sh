@@ -29,11 +29,10 @@ MosDNS_REPO="https://github.com/sbwml/luci-app-mosdns"
 NIKKI_REPO="https://github.com/nikkinikki-org/OpenWrt-nikki"
 
 # ---------------------------------------------------------------------------
-# Build knobs
+# 构建参数
 # ---------------------------------------------------------------------------
-# Major.minor of the Go toolchain that "golang/host" resolves to (the 25.12
-# feeds default to 1.26). Must match a golangX.Y package shipped in
-# feeds/packages/lang/golang; bump this line when a newer one lands upstream.
+# golang/host 解析到的 Go 主次版本号（25.12 feeds 默认 1.26）。必须与
+# feeds/packages/lang/golang 里已有的 golangX.Y 包对应；上游新增版本后再改这一行。
 GO_VERSION="1.27"
 
 # ---------------------------------------------------------------------------
@@ -138,20 +137,18 @@ rm -rf feeds/packages/lang/rust && echo "Update rust latest version"
 git clone https://github.com/sbwml/packages_lang_rust feeds/packages/lang/rust
 
 # ---------------------------------------------------------------------------
-# Switch the default Go version (golang/host) to $GO_VERSION
+# 把 golang/host 的默认版本切到 $GO_VERSION
 # ---------------------------------------------------------------------------
-# feeds/packages/lang/golang/golang/Makefile is only a forwarding package:
-# HOST_BUILD_DEPENDS:=golang$(GO_DEFAULT_VERSION)/host. Packages that write
-# PKG_BUILD_DEPENDS:=golang/host (xray-core etc.) therefore resolve through
-# GO_DEFAULT_VERSION, so this single sed moves all of them to $GO_VERSION;
-# golang$GO_VERSION already ships in the 25.12 feeds, it is just not the
-# default there.
+# feeds/packages/lang/golang/golang/Makefile 只是个转发包：
+# HOST_BUILD_DEPENDS:=golang$(GO_DEFAULT_VERSION)/host。所以写
+# PKG_BUILD_DEPENDS:=golang/host 的包都会经 GO_DEFAULT_VERSION 解析，
+# 一条 sed 就能把它们一起切到 $GO_VERSION；golang$GO_VERSION 在 25.12
+# 的 feeds 里本来就有，只是不是默认版本。
 #
-# A wrong GO_VERSION (typo, or bumped before the feed ships that release) only
-# raises a warning and skips the edit: the build then continues on the feed
-# default 1.26 instead of failing the whole run. "::warning::" is a GitHub
-# Actions workflow command, so the notice also shows up as an annotation on the
-# run summary instead of only in the raw log.
+# GO_VERSION 写错（拼错，或上游还没发布就提前改）只会告警并跳过改写：
+# 构建继续用 feed 默认的 1.26，而不是让整个 run 失败。"::warning::" 是
+# GitHub Actions 的 workflow command，所以提示会以注解形式出现在 run
+# 摘要里，不只是在原始日志里。
 GOLANG_DIR=feeds/packages/lang/golang
 if [ -d "$GOLANG_DIR/golang$GO_VERSION" ]; then
   sed -i -E "s/^GO_DEFAULT_VERSION[[:space:]]*:=.*/GO_DEFAULT_VERSION:=$GO_VERSION/" "$GOLANG_DIR/golang-values.mk"

@@ -8,7 +8,7 @@
 # 用途：用 GitHub Actions 云编译 OpenWrt
 # 硬盘释放来自于https://github.com/klttr/ActionsBuildOpenWRT
 #
-# 编译 ImmortalWrt（MTK SDK，openwrt-24.10-6.6 分支），一次产出 360 T7 与 WR30U。
+# 编译 ImmortalWrt（MTK SDK，25.12 分支），一次产出 360 T7 与 WR30U。
 # 顺序上有两点不能改：
 #   1. setup-go / UPX 改的是"后续 step"的 PATH，必须排在真正用到它们的步骤
 #      之前（Configure golang-bootstrap 用 go，Compile 用 upx）
@@ -148,6 +148,7 @@ jobs:
         df -hT $PWD
         echo "Cloning $REPO_URL (branch $REPO_BRANCH) as ImmortalWrt"
         git clone -b "$REPO_BRANCH" --depth=1 "$REPO_URL" ImmortalWrt
+        # 源码放 /workdir（nvme），工作区里留软链，后续 step 仍可用相对路径
         ln -sf /workdir/ImmortalWrt $GITHUB_WORKSPACE/ImmortalWrt
 
     - name: Configure golang-bootstrap
@@ -301,8 +302,8 @@ jobs:
       run: |
         echo "release_tag=$(date +"%Y.%m.%d-%H%M")" >> $GITHUB_OUTPUT
 
-        # Kernel version from the cloned source tree: target/linux/generic/kernel-<ver> -> LINUX_KERNEL_HASH-<full-ver> = <hash>
-        # Only numeric detail files (target/linux/generic/kernel-6.12) count; kernel-version.mk/kernel.mk are build scripts without hashes.
+        # 内核版本取自克隆下来的源码树：target/linux/generic/kernel-<ver> 里的 LINUX_KERNEL_HASH-<完整版本> = <hash>
+        # 只认带数字的明细文件（target/linux/generic/kernel-6.12）；kernel-version.mk / kernel.mk 是构建脚本，没有哈希行
         KERNEL_FILE=$(grep -l '^LINUX_KERNEL_HASH-[0-9]' ImmortalWrt/target/linux/generic/kernel-[0-9]* 2>/dev/null | sort -V | tail -n1)
         KERNEL_VERSION=$(sed -n 's/^LINUX_KERNEL_HASH-\([0-9][0-9.]*\)[[:space:]]*=.*/\1/p' "$KERNEL_FILE" 2>/dev/null | head -n1)
         KERNEL_VERSION="${KERNEL_VERSION:-unknown}"

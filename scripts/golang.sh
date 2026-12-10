@@ -24,23 +24,23 @@
 #   GOLANG_BOOTSTRAP_ROOT="$GOROOT" bash scripts/golang.sh configs/mt7981-xxx.config
 #   bash scripts/golang.sh configs/mt7981-xxx.config /opt/hostedtoolcache/go/x.y.z/x64
 #
-# 【为什么不覆盖 feeds/packages/lang/golang】
-#   25.12 的 feeds 在 adguardhome、cloudflared、tailscale、telegraf 等包里写死了
-#   PKG_BUILD_DEPENDS:=golang1.27/host；换成 sbwml 的单版本旧布局（包名只有
-#   "golang"）后名字对不上，会出现
-#     WARNING: ... has a build dependency on 'golang1.27/host', which does not exist
-#   而且 Go 的构建顺序失去保证（干净构建时会 go: command not found）。
-#   25.12 自带的 golang1.27 与 sbwml 27.x 同为 Go 1.27.4、PKG_HASH 一致，换也没收益。
-#
-# 【为什么要跳过自举】
+# 【这一步省掉了什么】
 #   golang-bootstrap 要用 1.4 → 1.17.13 → 1.20.14 → 1.22.12 → 1.24.13 连续编译
 #   五遍 Go，一次干净构建多花 60~100 分钟。CONFIG_GOLANG_BUILD_BOOTSTRAP=n 会让它
 #   变成空包：包还在、golang1.27 -> golang-bootstrap 依赖链完整（警告消失）但一次
 #   都不编译；golang1.27/Makefile 的 Host/Compile 里
 #     $(call GoCompiler/..., GOROOT_BOOTSTRAP="$(BOOTSTRAP_DIR)" ...)
-#   而 BOOTSTRAP_DIR 在 golang-version.mk 中正是
+#   而 BOOTSTRAP_DIR 在 golang-version.mk 中，BUILD_BOOTSTRAP=n 时正是
 #     BOOTSTRAP_DIR:=$(call qstrip,$(CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT))
 #   于是它拿 setup-go 的 Go 直接把 1.27.4 编一遍就完事。
+#
+# 【换包与自举的关系】
+#   本分支不换包：25.12 的 feeds 在 adguardhome、cloudflared、tailscale、telegraf
+#   等包里写死了 PKG_BUILD_DEPENDS:=golang1.27/host；换成 sbwml 的单版本旧布局
+#   （包名只有 "golang"）后名字对不上，会出现
+#     WARNING: ... has a build dependency on 'golang1.27/host', which does not exist
+#   而且 Go 的构建顺序失去保证（干净构建时会 go: command not found）。
+#   25.12 自带的 golang1.27 与 sbwml 27.x 同为 Go 1.27.4、PKG_HASH 一致，换也没收益。
 #
 
 set -eu

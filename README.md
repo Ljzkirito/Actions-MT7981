@@ -13,9 +13,8 @@
 - **单一上游**：固定跟随 `chasey-dev/immortalwrt-mt798x-rebase` 的 `25.12` 分支。
 - **双设备单次构建**：一次构建产出 360 T7（全盘 UBI / 108M）与 WR30U（ubootmod / mtkuboot）共四个 sysupgrade 固件。
 - **可配固件选项**：LAN IP/掩码、512M 内存设备 DTS 补丁、256M 内存压缩、zram-swap、IPTV（msd_lite + omcproxy）、MTK HQoS。
-- **默认基础包**：SmartDNS、Argon 主题、UPnP、WOL、定时重启等。
-- **构建加速**：可选 `cachewrtbuild` 缓存 toolchain。
-- **Rust 包免编译**：`shadowsocks-rust`、`shadow-tls`、`tuic-client` 等需要 Rust 交叉编译的包，构建时替换为 [sbwml/openwrt_helloworld](https://github.com/sbwml/openwrt_helloworld) 提供的预编译包，省去在 CI 上编译 Rust 的时间。
+- **默认基础包**：SmartDNS（`smartdns-lite` + WebUI）、Argon 主题、UPnP、WOL、定时重启、MTK Wi-Fi 配置页。
+- **构建加速**：可选 `cachewrtbuild` 缓存 toolchain；关掉 `golang-bootstrap`，直接用 runner 上的 Go 编 `golang1.27`，省掉五级自举。
 - **自动发布**：Release 标签为时间戳，附带构建信息与 `build.config`；自动清理旧 Release 与旧 workflow 运行记录。
 
 ## 支持的设备
@@ -152,7 +151,7 @@
 
 | 参数 | 默认值 | 说明 |
 | --- | --- | --- |
-| `ADDITIONAL_PACKAGES` | `none` | `none` / `helloworld` / `passwall` / `passwall2` / `all-sbwml` |
+| `ADDITIONAL_PACKAGES` | `none` | 是否附加插件集；`none` 表示只编基础固件，其余档位按需选择，取值见运行时的下拉项 |
 | `LanIP` | `192.168.6.1/24` | LAN 地址（CIDR）。仅接受 RFC 1918 私有地址，前缀需在 `/8`、`/12`、`/16`（按网段）到 `/30` 之间，且不能是网络/广播地址；非法输入会告警并回退默认值 |
 | `MEMORY_512M` | `false` | 512M 内存设备：勾选后应用 `patch/512m/0001-dts-memory-512m.patch`，将 360 T7 与 WR30U 的 DTS `memory` 节点从 256M 改为 512M；默认关闭。勾选时建议同时关闭仅针对 256M 的 `MEMORY_SHRINK_AGGRESS` |
 | `MEMORY_SHRINK_AGGRESS` | `true` | `CONFIG_MTK_MEMORY_SHRINK_AGGRESS`，256M 内存设备建议开启 |
@@ -165,24 +164,30 @@
 
 | 步骤 | 内容 | 超时 |
 | --- | --- | --- |
-| Check Server Performance | 打印 CPU/内存/磁盘信息 | - |
-| Initialization environment | `scripts/init.sh` 安装依赖：GCC 13、LLVM 23、Node 24、UPX 5.3.0、`po2lmo`、`padjffs2` 等；仅支持 Ubuntu 24.04 (noble) | 30 min |
-| Setup Go toolchain | `actions/setup-go@v7` 安装 Go stable | - |
-| Configure golang-bootstrap | `scripts/golang.sh`：把 `steps.setup-go.outputs.GOROOT` 写进 `configs/$CONFIG_FILE`，跳过 `golang-bootstrap` 五级自举 | - |
-| Clone source code | `git clone -b 25.12 --depth=1 https://github.com/chasey-dev/immortalwrt-mt798x-rebase` 到 `/workdir/ImmortalWrt` 并软链 | - |
-| Apply patches | 按文件名顺序对 `patch/mt7981/*.patch` 执行 `patch -p1 --batch --forward`（目录为空时跳过） | - |
-| Apply 512M RAM device patch | 仅 `MEMORY_512M=true` 时执行：对 `patch/512m/0001-dts-memory-512m.patch` 执行 `patch -p1 --batch --forward`，并校验两个 DTSI 的 512M 范围 | - |
+| Check Server Performance | 打印 CPU/内存/磁盘信息（`lshw` 缺失时跳过） | - |
+| Checkout | 检出本仓库 | - |
+| Initialization environment | 先删掉 runner 上无关的预装 SDK（约 20 GB），再由 `scripts/init.sh` 装依赖：固定 `gcc-15`、可选 LLVM 23（默认关）、现场编译 `padjffs2` 与 `po2lmo`；仅支持 Ubuntu 26.04 (resolute) | 15 min |
+| Setup Go toolchain | `actions/setup-go@v7`，`go-version: oldstable`；只取 `GOROOT` 供下一步使用（脚本不再装 Go） | - |
+| Install latest UPX | `crazy-max/ghaction-upx@v4`（latest），供上游 Makefile 里仍保留 `upx` 调用的包使用 | - |
+| Clone source code | `git clone -b 25.12 --depth=1` 到 `/workdir/ImmortalWrt` 并软链回工作区 | - |
+| Configure golang-bootstrap | `scripts/golang.sh` 写 `CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT` 并关掉 `CONFIG_GOLANG_BUILD_BOOTSTRAP`，跳过 `golang-bootstrap` 的五级自举 | - |
+| Apply patches | 按文件名顺序对 `patch/mt7981/*.patch` 执行 `patch -p1 --batch --forward`；目录不存在或没有 `.patch` 时打印提示并跳过（当前仓库未放置） | - |
+| Apply 512M RAM device patch | 仅 `MEMORY_512M=true` 时执行：应用 `patch/512m/0001-dts-memory-512m.patch`，并校验两个 DTSI 的 512M 范围 | - |
 | Cache Toolchain | 仅 `Cache=true` 时执行 | - |
-| Load custom feeds (DIY_P1) | `scripts/diy-part1.sh`：用 `odhcp6c` + `odhcpd-ipv6only` 替换 `ipv6helper`，并关闭 LAN DHCPv6（仅保留 RA/SLAAC） | - |
-| Update / Install feeds | `./scripts/feeds update -a && ./scripts/feeds install -a` | - |
-| Load custom configuration (DIY_P2) | `scripts/diy-part2.sh`：替换 SmartDNS、Argon 主题与 Rust 版本，克隆所选插件集并追加配置片段 | - |
+| Load custom feeds (DIY_P1) | 仓库根有 `feeds.conf.default` 时先替换；再执行 `scripts/diy-part1.sh`（当前只保留注释掉的 dnsmasq 缓存改动） | - |
+| Update feeds | `./scripts/feeds update -a` | - |
+| Install feeds | `./scripts/feeds install -a` | - |
+| Load custom configuration (DIY_P2) | `scripts/diy-part2.sh`：替换 SmartDNS、Argon 主题、Rust 工具链，切换 `golang/host` 默认版本，克隆所选插件集并追加配置片段 | - |
 | Configure firmware options | `scripts/configure-firmware.sh`：重写固件选项并替换 `config_generate` 中的 LAN IP/掩码 | - |
-| Download package | 复制 `.config`，`make defconfig`，`make download -j8`，清理 `dl/` 中小于 1KB 的失败下载 | 90 min |
-| Compile the firmware | `make -j$(nproc)`，失败时回退 `make -j1 V=s` | 180 min |
-| Organize & Upload | 删除 `bin/.../packages`，上传固件目录 artifact | - |
+| Download package | 把配置移成 `.config`，`make defconfig`，`make download -j8`，清理 `dl/` 中小于 1KB 的失败下载 | 90 min |
+| Compile the firmware | `make -j$(nproc)`，失败时回退 `make -j1 V=s` | 240 min |
+| Check space usage | 打印磁盘占用（取消时也执行） | - |
+| Upload bin directory | 仅 `UPLOAD_BIN_DIR=true` 时上传完整 `bin/` | - |
+| Organize files | 删除 `bin/.../packages`，定位固件目录 | - |
+| Upload firmware directory | 上传固件目录 artifact | - |
 | Generate release tag | 标签 `YYYY.MM.DD-HHMM`，生成 `release.txt`（含源码仓库/分支/commit、配置、内核版本、输入参数、BL2/U-Boot 说明） | - |
-| Upload firmware to release | 上传 `immortalwrt*-sysupgrade.*`、`immortalwrt*-recovery.itb` 与 `build.config`（`preloader.bin`、`bl31-uboot.fip` 等引导文件保留在 artifact 中） | - |
-| Remove old Releases and Workflows | 保留最近 10 个 Release，删除 10 天前的 workflow 运行记录 | - |
+| Upload firmware to release | 上传 `*sysupgrade*`、`*initramfs*`（360 T7 的 `*-recovery.itb`）与 `build.config`；`preloader.bin`、`bl31-uboot.fip` 随 artifact 上传 | - |
+| Remove old Releases and Workflows | 保留最近 10 个 Release，删除 10 天前的 workflow 运行记录（仅本次编译成功时执行） | - |
 
 ## 构建产物
 
@@ -192,7 +197,7 @@
 - **Release**
   - 标签：`YYYY.MM.DD-HHMM`。
   - 资产：`immortalwrt*-sysupgrade.*`（360T7 的两个布局与 WR30U-ubootmod 为 `.itb`，WR30U-mtkuboot 为 `.bin`）、`immortalwrt*-recovery.itb`（initramfs，用于 360T7 的 UBI 转换）、`build.config`（本次构建使用的完整配置，便于复现）；`preloader.bin`、`bl31-uboot.fip` 等引导文件随 artifact 目录上传（每个 360T7 布局各一套，文件名带设备名）。
-  - 说明：包含内核版本（从 `include/kernel-6.12` 解析）、源码 commit 链接、各输入参数与 BL2/U-Boot 搭配建议。
+  - 说明：包含内核版本（从 `target/linux/generic/kernel-6.12` 解析）、源码 commit 链接、各输入参数与 BL2/U-Boot 搭配建议。
 
 ## 仓库结构
 
@@ -202,18 +207,14 @@
 ├── .gitattributes                      # 统一 LF 行尾
 ├── configs/
 │   ├── mt7981.config                   # 构建配置（上游 25.12 差分式配置）
-│   ├── helloworld.config               
-│   ├── passwall.config                 
-│   └── passwall2.config                
+│   └── *.config                        # 各档附加插件集的配置片段，按选择追加到主配置
 ├── patch/
-│   ├── mt7981/*.patch                  # 按序应用的通用补丁（当前为空，可自建）
-│   ├── 512m/*.patch                    # MEMORY_512M=true 时应用
-│   └── delete/*.patch                  # 已撤下的补丁，仅存档，不参与构建
+│   └── 512m/0001-dts-memory-512m.patch # MEMORY_512M=true 时应用，与源码仓库无关
 ├── scripts/
-│   ├── init.sh                         # 构建依赖安装（Ubuntu 24.04、root）
+│   ├── init.sh                         # 构建依赖安装（Ubuntu 26.04、root）
 │   ├── diy-part1.sh                    # feeds update 之前执行
-│   ├── diy-part2.sh                    # feeds install 之后执行
-│   ├── golang.sh                       # 指定 golang-bootstrap 的 GOROOT
+│   ├── diy-part2.sh                    # feeds install 之后执行（换包 + 追加插件集）
+│   ├── golang.sh                       # 指定 golang 包的外部 bootstrap 根目录
 │   └── configure-firmware.sh           # 固件选项 / LAN IP 处理
 └── LICENSE                             # MIT
 ```
@@ -222,16 +223,16 @@
 
 `mt7981.config` 是**差分式配置**（类似 `diffconfig.sh` 的输出），只记录与上游默认值的差异，最终由 `make defconfig` 补全。因此其中看不到 `dnsmasq`、`firewall` 等默认包属于正常现象。
 
+其余 `*.config` 是**配置片段**，由 `diy-part2.sh` 按 `ADDITIONAL_PACKAGES` 的选择顺序追加到主配置尾部；`none` 档不追加任何片段，并会从主配置里删掉 `kmod-tun`、`kmod-warp`。
+
 ### 补丁说明
 
 | 目录 | 补丁 | 作用 |
 | --- | --- | --- |
-| `mt7981` | - | 目录当前为空；需要给上游打补丁时在此放 `NNN-描述.patch` |
-| `512m` | `0001` | 可选：将 360 T7 / WR30U 共用 DTSI 的 `memory` 范围由 256M 改为 512M，仅 `MEMORY_512M=true` 时应用 |
-| `delete` | `000` | PPP 拆除时轮询等待 `wan_6` 消失（已撤下，存档） |
-| | `001`~`004` | 旧上游（24.10 分支）的 iwinfo / autocore / mt_wifi / 360 T7 改名补丁（已撤下，存档） |
+| `512m` | `0001` | 可选：把 360 T7 与 WR30U 共用 DTSI 的 `memory` 范围由 256M 改为 512M，仅 `MEMORY_512M=true` 时应用 |
+| `mt7981` | `*.patch` | 需要给上游打补丁时在此放 `NNN-描述.patch`，按文件名顺序应用；当前仓库未放置 |
 
-> 25.12 上游已修复合入上述补丁，故不再应用；`delete/` 仅作历史存档。
+> 24.10 时代的 iwinfo / autocore / mt_wifi / 设备改名补丁已随上游合入或撤下，25.12 上不再需要。
 
 ## 自定义指南
 
@@ -256,20 +257,20 @@ make menuconfig && make defconfig
 
 - `replace_from_repo <repo> <dest> <pkg>...`：用上游同名包覆盖本地包，可配合 `REPO_REF` 指定分支/标签。
 - `remove_feed_duplicates <dir>`：删除 feeds 中与本地克隆重名的包及失效软链。
-- `remove_upx_calls <dir>...`：删除 Makefile 中的 `upx` 调用与 `upx/host` 依赖（空间足够，无需upx压缩）。
+- `remove_upx_calls <dir>...`：删除 Makefile 中的 `upx` 调用与 `upx/host` 依赖（省掉一次 host 工具编译，也避免压缩产物在部分内核/文件系统上出错）。
 
 ### 3. Go 工具链 / 编译时间
 
-Go 由 `actions/setup-go` 提供，不再走 apt。ubuntu-24.04 镜像的 tool cache 里已经缓存了 3 latest minor versions。
+Go 由 `actions/setup-go` 提供（`go-version: oldstable`），不走 apt；runner 的 tool cache 命中时零下载。
 
-- **跳过五级自举**。`golang-bootstrap` 原本要用 1.4 → 1.17.13 → 1.20.14 → 1.22.12 → 1.24.13 连续编译五遍 Go，一次干净构建多花 60~100 分钟。`golang1.27/Makefile` 的 `Host/Compile` 里写的是 `GOROOT_BOOTSTRAP="$(BOOTSTRAP_DIR)"`，而 `golang-version.mk` 在 `CONFIG_GOLANG_BUILD_BOOTSTRAP=n` 时把 `BOOTSTRAP_DIR` 直接指向外部目录，于是脚本往配置写入：
+- **跳过五级自举**。`golang-bootstrap` 原本要用 1.4 → 1.17.13 → 1.20.14 → 1.22.12 → 1.24.13 连续编译五遍 Go，一次干净构建多花 60~100 分钟。`golang1.27/Makefile` 的 `Host/Compile` 里写的是 `GOROOT_BOOTSTRAP="$(BOOTSTRAP_DIR)"`，而 `golang-version.mk` 在 `CONFIG_GOLANG_BUILD_BOOTSTRAP=n` 时把 `BOOTSTRAP_DIR` 指向 `CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT`，于是脚本往配置写入：
 
   ```
   # CONFIG_GOLANG_BUILD_BOOTSTRAP is not set
-  CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT="/opt/hostedtoolcache/go/1.27.4/x64"
+  CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT="/opt/hostedtoolcache/go/<版本>/x64"
   ```
 
-  这样 `golang-bootstrap` 变成空包（依赖链仍在，警告消失、一次都不编译），`golang1.27/host` 用 setup-go 那份 Go 编一遍。写入前会先删掉已有条目，重复执行不会产生重复行。
+  这样 `golang-bootstrap` 变成空包（依赖链仍在，警告消失、一次都不编译），`golang1.27/host` 用 setup-go 那份 Go 编一遍。路径取自 `steps.setup-go.outputs.GOROOT`，写入前会先删掉已有条目。
 - **前置校验**：`bin/go` 可执行且 `src/` 存在（`make.bash` 要重编标准库），不会带着坏 GOROOT 编译十几分钟后才失败。
 - 脚本也可本地单跑：`bash scripts/golang.sh configs/mt7981.config "$(go env GOROOT)"`，不传 GOROOT 时会自己问 `go env`。
 
@@ -292,7 +293,7 @@ Go 由 `actions/setup-go` 提供，不再走 apt。ubuntu-24.04 镜像的 tool c
 ## 注意事项
 
 1. **仅手动触发**：工作流没有 `push`/`schedule` 触发器。
-2. **构建时长**：全量编译通常 1.5–2.5 小时，插件越多越慢；编译步骤上限 180 分钟。
+2. **构建时长**：全量编译通常 1.5–2.5 小时，插件越多越慢；编译步骤上限 240 分钟。
 3. **首次登录**：默认 LAN 为 `192.168.6.1`，root 密码为空，请首次登录后立即设置。
 4. **固件不通用**：ImmortalWrt 25.12 + Linux 6.12 内核 + 闭源 Wi-Fi 驱动，仅适配上表四种 profile 及各自对应的 BL2/U-Boot 与分区布局；跨布局、跨机型刷写会变砖，详见[分区布局与刷写](#分区布局与刷写重要)。
 5. **上游漂移**：feeds、插件仓库或分支变更可能导致构建失败，需同步更新 `diy-part2.sh` 中的地址/提交。
@@ -302,9 +303,7 @@ Go 由 `actions/setup-go` 提供，不再走 apt。ubuntu-24.04 镜像的 tool c
 
 - [P3TERX/Actions-OpenWrt](https://github.com/P3TERX/Actions-OpenWrt) 与[中文教程](https://p3terx.com/archives/build-openwrt-with-github-actions.html)
 - [chasey-dev/immortalwrt-mt798x-rebase](https://github.com/chasey-dev/immortalwrt-mt798x-rebase)（继承 [padavanonly/immortalwrt-mt798x-6.6](https://github.com/padavanonly/immortalwrt-mt798x-6.6) 的 MTK 支持）
-- [sbwml/openwrt_helloworld](https://github.com/sbwml/openwrt_helloworld)、[fw876/helloworld](https://github.com/fw876/helloworld)
-- [Openwrt-Passwall](https://github.com/Openwrt-Passwall)、[jerrykuku/luci-theme-argon](https://github.com/jerrykuku/luci-theme-argon)
-- [Ljzkirito/smartdns-openwrt](https://github.com/Ljzkirito/smartdns-openwrt)（`PikuZheng` 分支）
+- [jerrykuku/luci-theme-argon](https://github.com/jerrykuku/luci-theme-argon)、[Ljzkirito/smartdns-openwrt](https://github.com/Ljzkirito/smartdns-openwrt)（`lite` 分支，预编译包取自 PikuZheng 的 `with_ui` 发行版）
 - [HiGarfield/cachewrtbuild](https://github.com/HiGarfield/cachewrtbuild)、[ophub/delete-releases-workflows](https://github.com/ophub/delete-releases-workflows)
 - [softprops/action-gh-release](https://github.com/softprops/action-gh-release)、[actions/upload-artifact](https://github.com/actions/upload-artifact)
 - [OpenWrt](https://github.com/openwrt/openwrt)、[ImmortalWrt](https://github.com/immortalwrt/immortalwrt)
