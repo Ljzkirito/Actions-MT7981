@@ -11,9 +11,9 @@
 #     以及 apt-transport-https/gnupg2 这类 noble 已内置的包
 #   - 不再安装 go：由 workflow 的 actions/setup-go 提供，脚本里不装包、
 #     也不往 /usr/bin 建软链
-#   - 不单独装 node：apt 的 uglifyjs 依赖 nodejs，装它就顺带把 node 拉进来
+#   - 不装 node，也不装 uglifyjs：LuCI 的 JS 压缩用 luci.mk 的 jsmin（host C 工具）
 #   - 不再编译/安装 upx：由 workflow 的 crazy-max/ghaction-upx 提供
-#     （本仓库的包都做了 remove_upx_calls，upx 只是留在 PATH 上备用）
+#     （diy-part2.sh 对 mihomo / xray-core 做了 remove_upx_calls，upx 只留在 PATH 备用）
 #
 # 注意：脚本内统一使用 apt-get(8)。apt(8) 的 CLI 面向人机交互，非 tty 环境下
 # 会打印 "WARNING: apt does not have a stable CLI interface. Use with caution
@@ -46,17 +46,18 @@ UBUNTU_CODENAME="$VERSION_CODENAME"
 #
 # GCC_VERSION 只影响「主机侧」编译，跟固件里的
 # 交叉编译器无关：目标 GCC 由源码树里的 toolchain/gcc/Config.version 决定，
-# padavanonly 与 Yuzhii0718 两个仓库的默认值都是 13.3.0（从源码自行构建），
+# 本分支源码（chasey-dev/immortalwrt-mt798x-rebase，25.12 分支）默认是 14.3.0
+# （从源码自行构建，菜单里还可选 12.3.0 / 13.4.0 / 15.2.0），
 # 改这里的 GCC_VERSION 不会改变固件的编译器版本。
 #
-# Ubuntu 24.04 默认 gcc 就是 13，24.10 的 include/prereq-build.mk 要求 >= 8。
+# Ubuntu 24.04 默认 gcc 就是 13，25.12 的 include/prereq-build.mk 要求 >= 8。
 # 这里显式钉住 13 而不是放任镜像默认值，是为了防止将来镜像把默认 gcc 提到 14/15
 # —— GCC 14 起 C23 成为默认，implicit-function-declaration 变成 error，
-# 会把 24.10 的 host 工具（m4/bison/gmp/mpfr、elfutils、bc 等）大面积编译失败。
+# 会把 25.12 的 host 工具（m4/bison/gmp/mpfr、elfutils 等）大面积编译失败。
 #
-# 不需要 LLVM/Clang：本构建链路（arm64 musl 交叉工具链 + 6.6 内核）没有任何
+# 不需要 LLVM/Clang：本构建链路（arm64 musl 交叉工具链 + 6.12 内核）没有任何
 # 一步调用 clang；镜像本身也已预装 clang 16/17/18。若以后确实要编译 BPF 目标
-# （clang -target bpf）再取消下面的开关。
+# （clang -target bpf）再取消下面的开关（noble 自带 18/19，>= 20 才需要快照源）。
 # ---------------------------------------------------------------------------
 GCC_VERSION="13"
 
@@ -77,12 +78,8 @@ EOF
 fi
 
 # 除上面可选的 LLVM 源外，不再添加任何第三方源：git（2.56）/ gh（2.106）镜像已
-# 预装，go 由 workflow 的 setup-go 注入；脚本里既不装 go，也不改 /usr/bin 下的软链。
-
-# 只需要刷一次源：上面没有从基础源安装任何东西（noble 的 https 传输、
-# gnupg 都已经内置），原来的 "apt update -> 装 apt-transport-https/gnupg2
-# -> 再加源 -> 再 apt update" 属于纯浪费。
-# 源偶发 5xx，失败时再重试一次，避免整个 job 挂掉。
+# 预装，go 由 workflow 的 setup-go 注入，node 不安装（LuCI 的 JS 压缩用 jsmin）。
+# 官方源偶发 5xx，失败时再重试一次，避免整个 job 挂掉。
 apt-get "${APT_OPTS[@]}" update || {
 	echo "[WARN] apt update failed, retrying once..."
 	sleep 5
@@ -92,8 +89,8 @@ apt-get "${APT_OPTS[@]}" update || {
 echo "[INFO] Installing dependencies..."
 
 # clone-from-nothing 的构建需要的基础依赖。
-# uglifyjs 是给编译期压缩前端 JS 用的宿主工具，noble 的 apt 包依赖 nodejs，
-# 所以这里不另装 node（workflow 里也没有 setup-node 步骤）。
+# 不装 uglifyjs / node：LuCI（含 luci-theme-argon 这类主题包）的 JS 压缩用的是
+# luci.mk 里的 jsmin —— 由 luci-base/host 从源码编出来的 host 工具，与 node 无关。
 apt-get "${APT_OPTS[@]}" install \
 	ack antlr3 asciidoc autoconf automake autopoint binutils bison \
 	build-essential bzip2 ccache cmake cpio curl device-tree-compiler dos2unix ecj \
@@ -103,7 +100,7 @@ apt-get "${APT_OPTS[@]}" install \
 	libtool libyaml-dev libz-dev lrzsz msmtp nano ninja-build p7zip-full patch \
 	pkgconf libpython3-dev python3 python3-pip python3-cryptography python3-docutils \
 	python3-ply python3-pyelftools python3-requests qemu-utils quilt re2c rsync scons \
-	sharutils squashfs-tools subversion swig texinfo uglifyjs unzip vim wget xmlto \
+	sharutils squashfs-tools subversion swig texinfo unzip vim wget xmlto \
 	zlib1g-dev zstd xxd
 
 # git 用镜像自带版本即可（2.56），缺失时才装
@@ -120,6 +117,8 @@ for i in "gcc-$GCC_VERSION" "g++-$GCC_VERSION" "gcc-ar-$GCC_VERSION" \
 done
 ln -svf "/usr/bin/g++" "/usr/bin/c++"
 [ -e "/usr/include/asm" ] || ln -svf "/usr/include/$(gcc -dumpmachine)/asm" "/usr/include/asm"
+
+# （原先这里装 host go，现由 workflow 的 setup-go 提供，不再装包也不再改软链）
 
 if [ "$ENABLE_LLVM" = "1" ]; then
 	apt-get "${APT_OPTS[@]}" install \
@@ -140,15 +139,15 @@ else
 	exit 1
 fi
 
-# padjffs2：跟 24.10 分支对齐（原脚本拉的是 main，和 24.10 的镜像布局不完全同源）
-curl -fLO "https://raw.githubusercontent.com/openwrt/openwrt/openwrt-24.10/tools/padjffs2/src/padjffs2.c"
+# padjffs2：跟 25.12 分支对齐（原脚本拉的是 main，和 25.12 的镜像布局不完全同源）
+curl -fLO "https://raw.githubusercontent.com/openwrt/openwrt/openwrt-25.12/tools/padjffs2/src/padjffs2.c"
 gcc -Wall -Werror -o "padjffs2" "padjffs2.c"
 strip "padjffs2"
 rm -rf "padjffs2.c" "/usr/bin/padjffs2"
 cp -fp "padjffs2" "/usr/bin/padjffs2"
 
-# po2lmo：同样对齐 24.10 的 luci 分支（该分支源码在 lib/ 子目录，make 目标一致）
-git clone --filter=blob:none --no-checkout --depth=1 -b openwrt-24.10 \
+# po2lmo：同样对齐 25.12 的 luci 分支（该分支源码在 lib/ 子目录，make 目标一致）
+git clone --filter=blob:none --no-checkout --depth=1 -b openwrt-25.12 \
 	"https://github.com/openwrt/luci.git" "po2lmo"
 pushd "po2lmo" >/dev/null
 git config core.sparseCheckout true
@@ -175,4 +174,5 @@ apt-get -y -qq clean
 echo "[INFO] Host toolchain summary:"
 echo "  gcc  : $(gcc -dumpversion) ($(gcc -dumpmachine))"
 echo "  g++  : $(g++ -dumpversion)"
+
 echo "[SUCCESS] All dependencies have been installed."
