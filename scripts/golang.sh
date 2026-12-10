@@ -5,25 +5,24 @@
 # This is free software, licensed under the MIT License.
 # See /LICENSE for more information.
 #
-# File name: golang.sh
-# Description: 把 actions/setup-go 装好的 Go 指定为 golang-bootstrap 的 GOROOT
+# 文件名：golang.sh
+# 作用：把 actions/setup-go 装好的 Go 指定为 golang 包的外部 bootstrap 根目录
 #
-# Go 本身由工作流的 actions/setup-go 安装（ubuntu-24.04 镜像的 tool cache 里
-# 已有 1.27.4，命中时零下载），它把 bin 加到 PATH，并把 `go env` 的结果作为
-# action outputs 输出，其中 GOROOT 就是我们需要的那个路径：
+# Go 由工作流里的 actions/setup-go 安装（`go-version: oldstable`），它把 go 加进
+# PATH，并把 GOROOT 等结果作为 action outputs 输出，工作流直接用该 output 传进来：
 #
 #   - name: Setup Go toolchain
 #     id: setup-go
 #     uses: actions/setup-go@v7
 #     with:
-#       go-version: '1.27.4'
+#       go-version: 'oldstable'
 #
-# 本脚本只做一件事：把那个 GOROOT 写进 configs/<name>.config，让 25.12 的
-# golang1.27 直接用它编译，跳过 golang-bootstrap 的五级自举。
+# 本脚本只做一件事：把那个 GOROOT 写进 configs/<配置文件>，对应
+# CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT，让 golang 包用它当 GOROOT_BOOTSTRAP。
 #
-# 用法:
-#   GOLANG_BOOTSTRAP_ROOT="$GOROOT" bash scripts/golang.sh configs/mt7981.config
-#   bash scripts/golang.sh configs/mt7981.config /opt/hostedtoolcache/go/1.27.4/x64
+# 用法：
+#   GOLANG_BOOTSTRAP_ROOT="$GOROOT" bash scripts/golang.sh configs/mt7981-xxx.config
+#   bash scripts/golang.sh configs/mt7981-xxx.config /opt/hostedtoolcache/go/x.y.z/x64
 #
 # 【为什么不覆盖 feeds/packages/lang/golang】
 #   25.12 的 feeds 在 adguardhome、cloudflared、tailscale、telegraf 等包里写死了
@@ -47,7 +46,7 @@
 set -eu
 
 CONFIG_PATH="${1:-}"
-# 优先用第二个参数，其次 GOLANG_BOOTSTRAP_ROOT（工作流用 step env 传 action 输出）
+# 优先用第二个参数，其次 GOLANG_BOOTSTRAP_ROOT（工作流通过 step env 传 action 输出）
 BOOTSTRAP_ROOT="${2:-${GOLANG_BOOTSTRAP_ROOT:-}}"
 
 if [ -z "$CONFIG_PATH" ]; then
@@ -62,9 +61,8 @@ fi
 # ---------------------------------------------------------------------------
 # 1. 确认 GOROOT
 # ---------------------------------------------------------------------------
-# setup-go 只在请求的版本 < 1.9 时才导出 GOROOT——Go 1.10 起 go 命令会先按自身
-# 可执行文件路径推断 GOROOT（go.dev/doc/go1.10#goroot），解压到任意路径都能用。
-# 所以没拿到输出时退回 `go env GOROOT`：setup-go 的 Go 一定在 PATH 上，结果相同。
+# 没拿到 output 时退回 `go env GOROOT`：setup-go 装的 Go 一定在 PATH 上，
+# 两条途径得到的路径相同。
 if [ -z "$BOOTSTRAP_ROOT" ]; then
   BOOTSTRAP_ROOT="$(go env GOROOT 2>/dev/null || true)"
 fi
@@ -73,8 +71,8 @@ fi
   exit 1
 }
 
-# make.bash 会在源码树里构建，只读的纯二进制目录不够：GOROOT_BOOTSTRAP 必须是
-# 完整 GOROOT——bin/go 负责编译，src/ 提供标准库源码。
+# GOROOT_BOOTSTRAP 必须是完整 GOROOT：bin/go 负责编译，src/ 提供标准库源码，
+# 只有二进制的发行目录不够（make.bash 会重编标准库）。
 [ -x "$BOOTSTRAP_ROOT/bin/go" ] || {
   echo "错误：$BOOTSTRAP_ROOT/bin/go 不存在或不可执行" >&2
   exit 1
@@ -101,4 +99,4 @@ sed -i -e '/^# CONFIG_GOLANG_BUILD_BOOTSTRAP is not set$/d' \
   printf 'CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT="%s"\n' "$BOOTSTRAP_ROOT"
 } >> "$CONFIG_PATH"
 
-echo "[INFO] 已写入 $CONFIG_PATH：跳过 golang-bootstrap，改用 $BOOTSTRAP_ROOT"
+echo "[INFO] 已写入 $CONFIG_PATH：改用外部 bootstrap $BOOTSTRAP_ROOT"
