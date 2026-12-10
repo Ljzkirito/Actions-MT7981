@@ -3,8 +3,8 @@
 #
 # Copyright (C) ImmortalWrt.org
 #
-# 针对 Ubuntu 24.04 (noble) GitHub Actions runner 精简后的版本：
-#   - 只保留 noble 的 apt 源与依赖
+# 针对 Ubuntu 26.04 (resolute) GitHub Actions runner 精简后的版本：
+#   - 只保留 resolute 的 apt 源与依赖
 #   - 去掉 Debian / 其它 Ubuntu 分支（bionic/focal/jammy/...）
 #   - 去掉国内网络（CHN_NET）判断与国内镜像，runner 不在大陆
 #   - 去掉了 runner 已经预装的 clang/llvm、git-core PPA、cli.github.com 源，
@@ -33,8 +33,8 @@ echo "[INFO] Checking system info..."
 VERSION_CODENAME="$(. /etc/os-release && echo "$VERSION_CODENAME")"
 UBUNTU_CODENAME="$VERSION_CODENAME"
 
-[ "$VERSION_CODENAME" = "noble" ] || {
-	echo "[ERROR] This script only supports Ubuntu 24.04 (noble), got $VERSION_CODENAME."
+[ "$VERSION_CODENAME" = "resolute" ] || {
+	echo "[ERROR] This script only supports Ubuntu 26.04 (resolute), got $VERSION_CODENAME."
 	exit 1
 }
 
@@ -50,27 +50,27 @@ UBUNTU_CODENAME="$VERSION_CODENAME"
 # （从源码自行构建，菜单里还可选 12.3.0 / 13.4.0 / 15.2.0），
 # 改这里的 GCC_VERSION 不会改变固件的编译器版本。
 #
-# Ubuntu 24.04 默认 gcc 就是 13，25.12 的 include/prereq-build.mk 要求 >= 8。
-# 这里显式钉住 13 而不是放任镜像默认值，是为了防止将来镜像把默认 gcc 提到 14/15
-# —— GCC 14 起 C23 成为默认，implicit-function-declaration 变成 error，
-# 会把 25.12 的 host 工具（m4/bison/gmp/mpfr、elfutils 等）大面积编译失败。
+# Ubuntu 26.04 默认 gcc 已经升到 15，25.12 的 include/prereq-build.mk 只要求 >= 8。
+# 这里显式钉回 13（resolute 仍提供 13.4.0 / 14.3.0 / 15.2.0）而不是用镜像默认值：
+# GCC 14 起 C23 成为默认，implicit-function-declaration 变成 error，会把 25.12 的
+# host 工具（m4/bison/gmp/mpfr、elfutils 等）大面积编译失败。
 #
 # 不需要 LLVM/Clang：本构建链路（arm64 musl 交叉工具链 + 6.12 内核）没有任何
-# 一步调用 clang；镜像本身也已预装 clang 16/17/18。若以后确实要编译 BPF 目标
-# （clang -target bpf）再取消下面的开关（noble 自带 18/19，>= 20 才需要快照源）。
+# 一步调用 clang；镜像本身也已预装 clang 20/21/22。若以后确实要编译 BPF 目标
+# （clang -target bpf）再取消下面的开关（resolute 自带 20/21/22，>= 23 才需要快照源）。
 # ---------------------------------------------------------------------------
 GCC_VERSION="13"
 
 ENABLE_LLVM="0"
-LLVM_VERSION="18"
+LLVM_VERSION="22"
 
 echo "[INFO] Adding apt source lists..."
 
 mkdir -p "/etc/apt/keyrings" "/etc/apt/sources.list.d" "/etc/apt/trusted.gpg.d"
 
-# noble 官方仓库自带 clang/lld/llvm 18，19 也已提供；只有 >= 20 才需要
+# resolute 官方仓库自带 clang/lld/llvm 20、21、22；只有 >= 23 才需要
 # apt.llvm.org 的每日快照源（~exp1，版本号带提交哈希，元数据天天变）
-if [ "$ENABLE_LLVM" = "1" ] && [ "$LLVM_VERSION" -gt 19 ]; then
+if [ "$ENABLE_LLVM" = "1" ] && [ "$LLVM_VERSION" -gt 22 ]; then
 	cat <<EOF >"/etc/apt/sources.list.d/llvm-toolchain.list"
 deb [signed-by=/etc/apt/keyrings/llvm-toolchain.asc] https://apt.llvm.org/$UBUNTU_CODENAME/ llvm-toolchain-$UBUNTU_CODENAME-$LLVM_VERSION main
 EOF
@@ -92,12 +92,12 @@ echo "[INFO] Installing dependencies..."
 # 不装 uglifyjs / node：LuCI（含 luci-theme-argon 这类主题包）的 JS 压缩用的是
 # luci.mk 里的 jsmin —— 由 luci-base/host 从源码编出来的 host 工具，与 node 无关。
 apt-get "${APT_OPTS[@]}" install \
-	ack antlr3 asciidoc autoconf automake autopoint binutils bison \
+	7zip ack antlr3 asciidoc autoconf automake autopoint binutils bison \
 	build-essential bzip2 ccache cmake cpio curl device-tree-compiler dos2unix ecj \
-	fakeroot fastjar flex gawk gettext genisoimage gnutls-dev gperf haveged help2man \
+	fakeroot fastjar flex gawk gettext genisoimage gperf haveged help2man \
 	intltool irqbalance jq libelf-dev libfuse-dev libglib2.0-dev libgmp3-dev \
-	libltdl-dev libmpc-dev libmpfr-dev libncurses-dev libreadline-dev libssl-dev \
-	libtool libyaml-dev libz-dev lrzsz msmtp nano ninja-build p7zip-full patch \
+	libgnutls28-dev libltdl-dev libmpc-dev libmpfr-dev libncurses-dev \
+	libreadline-dev libssl-dev libtool libyaml-dev lrzsz msmtp nano ninja-build patch \
 	pkgconf libpython3-dev python3 python3-pip python3-cryptography python3-docutils \
 	python3-ply python3-pyelftools python3-requests qemu-utils quilt re2c rsync scons \
 	sharutils squashfs-tools subversion swig texinfo unzip vim wget xmlto \
@@ -106,7 +106,7 @@ apt-get "${APT_OPTS[@]}" install \
 # git 用镜像自带版本即可（2.56），缺失时才装
 command -v git >/dev/null 2>&1 || apt-get "${APT_OPTS[@]}" install git
 
-# host gcc：钉版本 + 建立无版本号软链（镜像默认已是 13，这里保证不会被换掉）
+# host gcc：钉版本 + 建立无版本号软链（镜像默认已是 15，这里钉回 13）
 apt-get "${APT_OPTS[@]}" install \
 	"gcc-$GCC_VERSION" "g++-$GCC_VERSION" \
 	"gcc-$GCC_VERSION-multilib" "g++-$GCC_VERSION-multilib"

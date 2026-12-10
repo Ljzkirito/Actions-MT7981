@@ -78,7 +78,7 @@ env:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       actions: write
       contents: write
@@ -94,8 +94,9 @@ jobs:
         echo "CPU核心数量: $(nproc)"
         echo -e "CPU型号信息:$(cat /proc/cpuinfo | grep -m1 name | awk -F: '{print $2}')\n"
         echo "--------------------------内存信息--------------------------"
-        echo "已安装内存详细信息:"
-        echo -e "$(sudo lshw -short -C memory | grep GiB)\n"
+        echo "内存总量: $(free -h | awk '/^Mem:/{print $2}')"
+        # lshw 不是所有镜像版本都预装，取不到就跳过，别让这一步变红
+        sudo lshw -short -C memory 2>/dev/null | grep -E 'GiB|MiB' || true
         echo "--------------------------硬盘信息--------------------------"
         # 整盘计数：lsblk -d 只列顶层设备，TYPE=disk 可同时覆盖 sd*/nvme*/vda，
         # loop* 是 snap/镜像的挂载点，不算物理盘
