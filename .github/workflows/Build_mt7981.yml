@@ -63,7 +63,9 @@ on:
 
 env:
   REPO_URL: https://github.com/chasey-dev/immortalwrt-mt798x-rebase
-  REPO_BRANCH: 25.12
+  # 必须加引号：不加会被 YAML 解析成浮点数 25.12，虽然当前值转回字符串恰好是 "25.12"，
+  # 但换成 23.10 这类分支名就会变成 "23.1"，导致 clone 失败。
+  REPO_BRANCH: '25.12'
   CONFIG_FILE: mt7981.config
   FEEDS_CONF: feeds.conf.default
   DIY_P1_SH: diy-part1.sh
