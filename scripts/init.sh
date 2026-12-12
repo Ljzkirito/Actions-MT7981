@@ -56,29 +56,16 @@ UBUNTU_CODENAME="$VERSION_CODENAME"
 # GCC_VERSION 退到 14 或 13 即可，其它地方不用动。
 #
 # 不需要 LLVM/Clang：本构建链路（arm64 musl 交叉工具链 + 6.12 内核）没有任何
-# 一步调用 clang；镜像本身也已预装 clang 20/21/22。若以后确实要编译 BPF 目标
-# （clang -target bpf）再取消下面的开关（resolute 自带 20/21/22，23 起走快照源）。
+# 一步调用 clang；镜像本身也已预装 clang 20/21/22，真要编 BPF 目标
+# （clang -target bpf）直接可用，脚本里不装任何 llvm 包。
 # ---------------------------------------------------------------------------
 GCC_VERSION="15"
 
-ENABLE_LLVM="0"
-LLVM_VERSION="23"
+echo "[INFO] Updating apt source lists..."
 
-echo "[INFO] Adding apt source lists..."
-
-mkdir -p "/etc/apt/keyrings" "/etc/apt/sources.list.d" "/etc/apt/trusted.gpg.d"
-
-# resolute 官方仓库自带 clang/lld/llvm 20、21、22；23 只能用 apt.llvm.org 的
-# 每日快照源（~exp1，版本号带提交哈希，元数据天天变），套件名已按 resolute 接好
-if [ "$ENABLE_LLVM" = "1" ] && [ "$LLVM_VERSION" -gt 22 ]; then
-	cat <<EOF >"/etc/apt/sources.list.d/llvm-toolchain.list"
-deb [signed-by=/etc/apt/keyrings/llvm-toolchain.asc] https://apt.llvm.org/$UBUNTU_CODENAME/ llvm-toolchain-$UBUNTU_CODENAME-$LLVM_VERSION main
-EOF
-	curl -fsSL "https://apt.llvm.org/llvm-snapshot.gpg.key" -o "/etc/apt/keyrings/llvm-toolchain.asc"
-fi
-
-# 除上面可选的 LLVM 源外，不再添加任何第三方源：git（2.56）/ gh（2.106）镜像已
-# 预装，go 由 workflow 的 setup-go 注入，node 不安装（LuCI 的 JS 压缩用 jsmin）。
+# 全部依赖都来自 resolute 官方源：git（2.56）/ gh（2.106）镜像已预装，go 由
+# workflow 里的 setup-go 注入，node 不安装（LuCI 的 JS 压缩用 jsmin），所以这里
+# 既不添加第三方源，也不需要 /etc/apt/keyrings 之类的目录准备。
 # 官方源偶发 5xx，失败时再重试一次，避免整个 job 挂掉。
 apt-get "${APT_OPTS[@]}" update || {
 	echo "[WARN] apt update failed, retrying once..."
@@ -117,18 +104,6 @@ for i in "gcc-$GCC_VERSION" "g++-$GCC_VERSION" "gcc-ar-$GCC_VERSION" \
 done
 ln -svf "/usr/bin/g++" "/usr/bin/c++"
 [ -e "/usr/include/asm" ] || ln -svf "/usr/include/$(gcc -dumpmachine)/asm" "/usr/include/asm"
-
-# （原先这里装 host go，现由 workflow 的 setup-go 提供，不再装包也不再改软链）
-
-if [ "$ENABLE_LLVM" = "1" ]; then
-	apt-get "${APT_OPTS[@]}" install \
-		"clang-$LLVM_VERSION" "libclang-$LLVM_VERSION-dev" \
-		"lld-$LLVM_VERSION" "liblld-$LLVM_VERSION-dev" "llvm-$LLVM_VERSION"
-	for i in "/usr/lib/llvm-$LLVM_VERSION/bin"/*; do
-		ln -svf "$i" "/usr/bin/${i##*/}"
-	done
-	ln -svf "/usr/lib/llvm-$LLVM_VERSION" "/usr/lib/llvm"
-fi
 
 echo "[INFO] Installing prebuilt host utilities..."
 
@@ -174,5 +149,4 @@ apt-get -y -qq clean
 echo "[INFO] Host toolchain summary:"
 echo "  gcc  : $(gcc -dumpversion) ($(gcc -dumpmachine))"
 echo "  g++  : $(g++ -dumpversion)"
-
 echo "[SUCCESS] All dependencies have been installed."
