@@ -215,6 +215,7 @@ case "$ADDITIONAL_PACKAGES" in
   nikki)
     ADDITIONAL_CONFIGS+=(nikki.config)
     git clone --depth=1 "$NIKKI_REPO" package/nikki
+    # 如果要使用mihomo-alpha，请rm -rf package/nikki/mihomo-meta
     remove_feed_duplicates package/nikki
     ;;
   all-sbwml)
@@ -224,6 +225,7 @@ case "$ADDITIONAL_PACKAGES" in
     git clone --depth=1 -b v5 "$MosDNS_REPO" package/mosdns
     remove_feed_duplicates package/mosdns
     rm -rf package/helloworld/smartdns && echo "Removed package/helloworld/smartdns"
+    # 如果要使用mihomo-alpha，请rm -rf package/helloworld/mihomo-meta
     remove_feed_duplicates package/helloworld
     ;;
   honk)
