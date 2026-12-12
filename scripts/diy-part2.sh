@@ -27,6 +27,9 @@ PW2_REPO="https://github.com/Openwrt-Passwall/openwrt-passwall2"
 PWP_REPO="https://github.com/Openwrt-Passwall/openwrt-passwall-packages"
 MosDNS_REPO="https://github.com/sbwml/luci-app-mosdns"
 NIKKI_REPO="https://github.com/nikkinikki-org/OpenWrt-nikki"
+KHONK_REPO="https://github.com/kenzok8/openwrt-honk"
+KSMALL_REPO="https://github.com/kenzok8/small"
+DAE_REPO="https://github.com/daeuniverse/openwrt-packages"
 
 # ---------------------------------------------------------------------------
 # 构建参数
@@ -116,7 +119,7 @@ replace_from_repo() {
 }
 
 # ---------------------------------------------------------------------------
-# 无条件替换：SmartDNS / Argon 主题 / Go / Rust
+# 无条件替换：SmartDNS / Argon 主题 / Rust
 # ---------------------------------------------------------------------------
 # 替换 SmartDNS：换成预编译的 smartdns-lite（含 WebUI），并清掉 feeds 里同名的旧 LuCI
 git clone --depth=1 -b lite https://github.com/Ljzkirito/smartdns-openwrt package/smartdns-custom
@@ -132,7 +135,7 @@ if [ -d feeds/luci/applications/luci-app-argon-config ]; then
   rm -rf feeds/luci/applications/luci-app-argon-config
 fi
 
-# 换 Rust 工具链：feeds 里版本偏旧，编不动较新的 Rust 包
+# 换 Rust 工具链：上游定期清理LLVM artifacts使得llvm.download-ci-llvm = true失败
 rm -rf feeds/packages/lang/rust && echo "Update rust latest version"
 git clone https://github.com/sbwml/packages_lang_rust feeds/packages/lang/rust
 
@@ -222,6 +225,13 @@ case "$ADDITIONAL_PACKAGES" in
     remove_feed_duplicates package/mosdns
     rm -rf package/helloworld/smartdns && echo "Removed package/helloworld/smartdns"
     remove_feed_duplicates package/helloworld
+    ;;
+  honk)
+    ADDITIONAL_CONFIGS+=(honk.config)
+    git clone --depth=1 "$KHONK_REPO" package/honk
+    rm -rf package/honk/{ci,docs,scripts}
+    replace_from_repo "$KSMALL_REPO" package/honk v2ray-geodata
+    remove_feed_duplicates package/honk
     ;;
   *)
     # none：不附加插件集时，kmod-tun、kmod-warp 没人用，从配置里删掉省内核体积

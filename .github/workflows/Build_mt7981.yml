@@ -31,6 +31,7 @@ on:
           - 'passwall2'
           - 'nikki'
           - 'all-sbwml'
+          - 'honk'
         type: choice
       LanIP:
         description: 'LAN 地址（CIDR，例如 192.168.6.1/24；非法输入回退为下面的默认值）'
