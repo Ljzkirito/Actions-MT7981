@@ -55,34 +55,17 @@ UBUNTU_CODENAME="$VERSION_CODENAME"
 # 会把 24.10 的 host 工具（m4/bison/gmp/mpfr、elfutils、bc 等）大面积编译失败。
 #
 # 不需要 LLVM/Clang：本构建链路（arm64 musl 交叉工具链 + 6.6 内核）没有任何
-# 一步调用 clang；镜像本身也已预装 clang 16/17/18。若以后确实要编译 BPF 目标
-# （clang -target bpf）再取消下面的开关。
+# 一步调用 clang；镜像本身也已预装 clang 16/17/18，真要编 BPF 目标
+# （clang -target bpf）直接可用，脚本里不装任何 llvm 包。
 # ---------------------------------------------------------------------------
 GCC_VERSION="13"
 
-ENABLE_LLVM="0"
-LLVM_VERSION="18"
+echo "[INFO] Updating apt source lists..."
 
-echo "[INFO] Adding apt source lists..."
-
-mkdir -p "/etc/apt/keyrings" "/etc/apt/sources.list.d" "/etc/apt/trusted.gpg.d"
-
-# noble 官方仓库自带 clang/lld/llvm 18，19 也已提供；只有 >= 20 才需要
-# apt.llvm.org 的每日快照源（~exp1，版本号带提交哈希，元数据天天变）
-if [ "$ENABLE_LLVM" = "1" ] && [ "$LLVM_VERSION" -gt 19 ]; then
-	cat <<EOF >"/etc/apt/sources.list.d/llvm-toolchain.list"
-deb [signed-by=/etc/apt/keyrings/llvm-toolchain.asc] https://apt.llvm.org/$UBUNTU_CODENAME/ llvm-toolchain-$UBUNTU_CODENAME-$LLVM_VERSION main
-EOF
-	curl -fsSL "https://apt.llvm.org/llvm-snapshot.gpg.key" -o "/etc/apt/keyrings/llvm-toolchain.asc"
-fi
-
-# 除上面可选的 LLVM 源外，不再添加任何第三方源：git（2.56）/ gh（2.106）镜像已
-# 预装，go 由 workflow 的 setup-go 注入；脚本里既不装 go，也不改 /usr/bin 下的软链。
-
-# 只需要刷一次源：上面没有从基础源安装任何东西（noble 的 https 传输、
-# gnupg 都已经内置），原来的 "apt update -> 装 apt-transport-https/gnupg2
-# -> 再加源 -> 再 apt update" 属于纯浪费。
-# 源偶发 5xx，失败时再重试一次，避免整个 job 挂掉。
+# 全部依赖都来自 noble 官方源：git（2.56）/ gh（2.106）镜像已预装，go 由
+# workflow 里的 setup-go 注入，所以这里既不添加第三方源，也不需要
+# /etc/apt/keyrings 之类的目录准备。
+# 官方源偶发 5xx，失败时再重试一次，避免整个 job 挂掉。
 apt-get "${APT_OPTS[@]}" update || {
 	echo "[WARN] apt update failed, retrying once..."
 	sleep 5
@@ -120,16 +103,6 @@ for i in "gcc-$GCC_VERSION" "g++-$GCC_VERSION" "gcc-ar-$GCC_VERSION" \
 done
 ln -svf "/usr/bin/g++" "/usr/bin/c++"
 [ -e "/usr/include/asm" ] || ln -svf "/usr/include/$(gcc -dumpmachine)/asm" "/usr/include/asm"
-
-if [ "$ENABLE_LLVM" = "1" ]; then
-	apt-get "${APT_OPTS[@]}" install \
-		"clang-$LLVM_VERSION" "libclang-$LLVM_VERSION-dev" \
-		"lld-$LLVM_VERSION" "liblld-$LLVM_VERSION-dev" "llvm-$LLVM_VERSION"
-	for i in "/usr/lib/llvm-$LLVM_VERSION/bin"/*; do
-		ln -svf "$i" "/usr/bin/${i##*/}"
-	done
-	ln -svf "/usr/lib/llvm-$LLVM_VERSION" "/usr/lib/llvm"
-fi
 
 echo "[INFO] Installing prebuilt host utilities..."
 
