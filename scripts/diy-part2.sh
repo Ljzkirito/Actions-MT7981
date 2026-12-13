@@ -9,7 +9,7 @@
 # 文件名：diy-part2.sh
 # 用途：OpenWrt DIY 脚本第 2 部分（feeds install 之后执行）
 #
-# 由工作流 step "Load custom configuration (DIY_P2_SH)" 调用：工作流先 cd 进
+# 由工作流 step "Load custom configuration (diy-part2.sh)" 调用：工作流先 cd 进
 # ImmortalWrt/，再执行本脚本。执行时机在 feeds update/install 之后，所以
 #   - feeds/ 下的包可以直接删、可以覆盖（下一步 make 只会按配置编译）
 #   - package/ 是本地的包目录，会递归被扫描，克隆进来的目录不用再 feeds install
@@ -27,6 +27,8 @@ PW2_REPO="https://github.com/Openwrt-Passwall/openwrt-passwall2"
 PWP_REPO="https://github.com/Openwrt-Passwall/openwrt-passwall-packages"
 MosDNS_REPO="https://github.com/sbwml/luci-app-mosdns"
 NIKKI_REPO="https://github.com/nikkinikki-org/OpenWrt-nikki"
+KSMALL_REPO="https://github.com/kenzok8/small"
+KDAE_REPO="https://github.com/kenzok8/openwrt-daede"
 
 # ---------------------------------------------------------------------------
 # 删掉 feeds 中与本地克隆重复的包
@@ -36,15 +38,17 @@ NIKKI_REPO="https://github.com/nikkinikki-org/OpenWrt-nikki"
 # 所以先删掉 feeds 里的那份，再清掉指向它的失效软链（-xtype l）。
 remove_feed_duplicates() {
   local repo_dir="$1" pkgdir pkgname
-  [ -d "$repo_dir" ] || return 0
-  for pkgdir in "$repo_dir"/*/; do
-    [ -f "$pkgdir/Makefile" ] || continue
-    pkgname=$(basename "$pkgdir")
-    [ -n "$pkgname" ] || continue
-    find feeds -type d -name "$pkgname" -prune \
-      -exec sh -c '[ -f "$1/Makefile" ] && rm -rf "$1" && echo "removed $1"' _ {} \; 2>/dev/null || true
-  done
-  # 清掉 feeds install -a 留下、已经指向被删目录的软链
+  if [ -d "$repo_dir" ]; then
+    for pkgdir in "$repo_dir"/*/; do
+      [ -f "$pkgdir/Makefile" ] || continue
+      pkgname=$(basename "$pkgdir")
+      [ -n "$pkgname" ] || continue
+      find feeds -type d -name "$pkgname" -prune \
+        -exec sh -c '[ -f "$1/Makefile" ] && rm -rf "$1" && echo "removed $1"' _ {} \; 2>/dev/null || true
+    done
+  fi
+  # 清掉 feeds install -a 留下、已经指向被删目录的软链。即使上面因为目录不存在
+  # 而没扫到任何包，这一步也照跑：删过 feeds 源码的分支都靠它收拾断链。
   find package/feeds -xtype l -delete 2>/dev/null || true
 }
 
@@ -123,6 +127,7 @@ git clone https://github.com/jerrykuku/luci-theme-argon.git feeds/luci/themes/lu
 if [ -d feeds/luci/applications/luci-app-argon-config ]; then
   echo "Found luci-app-argon-config, removing ..."
   rm -rf feeds/luci/applications/luci-app-argon-config
+  find package/feeds -xtype l -delete 2>/dev/null || true
 fi
 
 # 换 Go 工具链：feeds 里是 1.23.12，换成 sbwml 的 27.x（Go 1.27.5），
@@ -130,7 +135,7 @@ fi
 rm -rf feeds/packages/lang/golang && echo "Update golang latest version"
 git clone --depth=1 https://github.com/sbwml/packages_lang_golang feeds/packages/lang/golang
 
-# 换 Rust 工具链：feeds 里版本偏旧，编不动较新的 Rust 包
+# 换 Rust 工具链：上游定期清理LLVM artifacts使得llvm.download-ci-llvm = true失败
 rm -rf feeds/packages/lang/rust && echo "Update rust latest version"
 git clone https://github.com/sbwml/packages_lang_rust feeds/packages/lang/rust
 
@@ -140,7 +145,11 @@ git clone https://github.com/sbwml/packages_lang_rust feeds/packages/lang/rust
 # 每个仓库克隆到 package/ 下自己的目录（构建会递归扫描 package/）。feeds 里
 # 安装过的同名包会被删掉，保证本地这份是唯一的一份。
 ADDITIONAL_PACKAGES="${ADDITIONAL_PACKAGES:-none}"
-ADDITIONAL_CONFIGS=()
+# toolchain.config 放的是构建时才有的绝对路径（宿主 Go 的 GOROOT、LLVM/Clang 前缀），
+# 由工作流的 Install LLVM toolchain / Configure golang-bootstrap 两步提前写进这个
+# 片段。它跟档位无关、所有档位都要带：丢了 golang 那行会退回五级自举，丢了 BPF
+# 那两行则是 dae/daed 编译 eBPF 时找不到 clang。排在第一位，片段内容顺序不影响取值。
+ADDITIONAL_CONFIGS=(toolchain.config)
 
 # 本脚本的工作目录是 ImmortalWrt/（工作流先 cd 进去再调用），但 CONFIG_FILE
 # 是 Actions-MT7981 仓库根目录下 configs/ 里的文件名。这里一次性解析成绝对
@@ -185,16 +194,27 @@ case "$ADDITIONAL_PACKAGES" in
   nikki)
     ADDITIONAL_CONFIGS+=(nikki.config)
     git clone --depth=1 "$NIKKI_REPO" package/nikki
+    # 如果要使用mihomo-alpha，请rm -rf package/nikki/mihomo-meta
     remove_feed_duplicates package/nikki
     ;;
   all-sbwml)
     # 一次装齐：五份片段按顺序追加，后追加的同名项覆盖先追加的
-    ADDITIONAL_CONFIGS+=(helloworld.config passwall.config passwall2.config nikki.config other.config)
+    ADDITIONAL_CONFIGS+=(helloworld.config passwall.config passwall2.config nikki.config extra-sbwml.config)
     git clone --depth=1 "$SBWML_REPO" package/helloworld
     git clone --depth=1 -b v5 "$MosDNS_REPO" package/mosdns
     remove_feed_duplicates package/mosdns
     rm -rf package/helloworld/smartdns && echo "Removed package/helloworld/smartdns"
+    # 如果要使用mihomo-alpha，请rm -rf package/helloworld/mihomo-meta
     remove_feed_duplicates package/helloworld
+    ;;
+  daede-kenzok8)
+    ADDITIONAL_CONFIGS+=(daede-kenzok8.config)
+    git clone --depth=1 "$KDAE_REPO" package/daede
+    rm -rf package/daede/{ci,docs,scripts,.github}
+    replace_from_repo "$KSMALL_REPO" package/daede v2ray-geodata
+    rm -rf feeds/luci/applications/{luci-app-dae,luci-app-daed} \
+      && echo "removed feeds/luci/applications/luci-app-dae,luci-app-daed"
+    remove_feed_duplicates package/daede
     ;;
   *)
     # none：不附加插件集时，kmod-tun、kmod-warp 没人用，从配置里删掉省内核体积
