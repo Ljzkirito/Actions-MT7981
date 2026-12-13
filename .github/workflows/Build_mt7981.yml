@@ -32,6 +32,7 @@ on:
           - 'nikki'
           - 'all-sbwml'
           - 'honk'
+          - 'daede'
         type: choice
       LanIP:
         description: 'LAN 地址（CIDR，例如 192.168.6.1/24；非法输入回退为下面的默认值）'
@@ -72,6 +73,7 @@ env:
   DIY_P1_SH: diy-part1.sh
   DIY_P2_SH: diy-part2.sh
   GOLANG_SH: golang.sh
+  LLVM_SH: llvm-toolchain.sh
   CONFIGURE_SH: configure-firmware.sh
   UPLOAD_BIN_DIR: false
   UPLOAD_RELEASE: true

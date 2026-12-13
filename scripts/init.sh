@@ -58,6 +58,8 @@ UBUNTU_CODENAME="$VERSION_CODENAME"
 # 不需要 LLVM/Clang：本构建链路（arm64 musl 交叉工具链 + 6.12 内核）没有任何
 # 一步调用 clang；镜像本身也已预装 clang 20/21/22，真要编 BPF 目标
 # （clang -target bpf）直接可用，脚本里不装任何 llvm 包。
+# ADDITIONAL_PACKAGES=dae 档同理：dae/daed 要的那个带 BPF 后端的 clang 由
+# diy-part2.sh 下载 sbwml 的预编译 LLVM toolchain 提供，不在这里装 apt 包。
 # ---------------------------------------------------------------------------
 GCC_VERSION="15"
 
@@ -88,7 +90,7 @@ apt-get "${APT_OPTS[@]}" install \
 	pkgconf libpython3-dev python3 python3-pip python3-cryptography python3-docutils \
 	python3-ply python3-pyelftools python3-requests qemu-utils quilt re2c rsync scons \
 	sharutils squashfs-tools subversion swig texinfo unzip vim wget xmlto \
-	zlib1g-dev zstd xxd
+	zlib1g-dev zstd xxd xz-utils
 
 # git 用镜像自带版本即可（2.56），缺失时才装
 command -v git >/dev/null 2>&1 || apt-get "${APT_OPTS[@]}" install git

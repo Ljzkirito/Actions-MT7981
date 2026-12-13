@@ -29,7 +29,14 @@ MosDNS_REPO="https://github.com/sbwml/luci-app-mosdns"
 NIKKI_REPO="https://github.com/nikkinikki-org/OpenWrt-nikki"
 KHONK_REPO="https://github.com/kenzok8/openwrt-honk"
 KSMALL_REPO="https://github.com/kenzok8/small"
-DAE_REPO="https://github.com/daeuniverse/openwrt-packages"
+KDAE_REPO="https://github.com/kenzok8/openwrt-daede"
+
+# ---------------------------------------------------------------------------
+# scripts/ 下的辅助脚本（工作流里有同名环境变量，本地直接跑就用默认值）
+# ---------------------------------------------------------------------------
+# llvm-toolchain.sh 只有 daede 档用到：下载解包宿主 clang，并把 BPF 工具链的
+# 前缀写进配置片段；版本与下载地址都收在那个脚本里，这里只管调用。
+LLVM_SH="${LLVM_SH:-llvm-toolchain.sh}"
 
 # ---------------------------------------------------------------------------
 # 构建参数
@@ -231,9 +238,20 @@ case "$ADDITIONAL_PACKAGES" in
   honk)
     ADDITIONAL_CONFIGS+=(honk.config)
     git clone --depth=1 "$KHONK_REPO" package/honk
-    rm -rf package/honk/{ci,docs,scripts}
+    rm -rf package/honk/{ci,docs,scripts,.github}
     replace_from_repo "$KSMALL_REPO" package/honk v2ray-geodata
     remove_feed_duplicates package/honk
+    ;;
+  daede)
+    ADDITIONAL_CONFIGS+=(daede.config)
+    git clone --depth=1 "$KDAE_REPO" package/daede
+    rm -rf package/daede/{ci,docs,scripts,.github}
+    remove_feed_duplicates package/daede
+    # 宿主 clang：dae/daed 的 go generate 与 bpf-headers 都要
+    # `clang -target bpfel/bpfeb`。llvm-toolchain.sh 负责下载解包，并把
+    # CONFIG_BPF_TOOLCHAIN_HOST / _HOST_PATH 写进这个片段的末尾（片段随后被
+    # cat 到 .config，这两行就落在片段最后面）。
+    bash "$WORKSPACE/scripts/$LLVM_SH" "$WORKSPACE/configs/daede.config" || exit 1
     ;;
   *)
     # none：不附加插件集时，kmod-tun、kmod-warp 没人用，从配置里删掉省内核体积
