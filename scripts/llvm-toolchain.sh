@@ -8,9 +8,9 @@
 # 文件名：llvm-toolchain.sh
 # 作用：下载/解包宿主 LLVM/Clang，并把它写成 BPF 工具链的配置行
 #
-# 只有 ADDITIONAL_PACKAGES=daede-kenzok8 需要它：dae/daed 编译期要 `clang -target
-# bpfel/bpfeb` 现场生成 eBPF 字节码（go generate），bpf-headers 也要用它
-# prepare 内核头。OpenWrt 的 "BPF toolchain" 有三条来源，这里走第三条：
+# 工作流在 ADDITIONAL_PACKAGES 为 all-sbwml 或 daede-kenzok8 时调用它：dae/daed
+# 编译期要 `clang -target bpfel/bpfeb` 现场生成 eBPF 字节码（go generate），
+# bpf-headers 也要用它 prepare 内核头。OpenWrt 的 "BPF toolchain" 有三条来源，这里走第三条：
 #   CONFIG_BPF_TOOLCHAIN_HOST=y
 #   CONFIG_BPF_TOOLCHAIN_HOST_PATH=<前缀>
 # include/bpf.mk 会把 <前缀>/bin 插到 PATH 前面，再按 clang 的文件名推版本后缀
@@ -19,8 +19,8 @@
 # tools/llvm-bpf（llvm-project 21.1.6）。
 #
 # 用法：
-#   bash scripts/llvm-toolchain.sh configs/daede-kenzok8.config
-#   LLVM_ROOT=/opt/llvm bash scripts/llvm-toolchain.sh configs/daede-kenzok8.config
+#   bash scripts/llvm-toolchain.sh configs/toolchain.config
+#   LLVM_ROOT=/opt/llvm bash scripts/llvm-toolchain.sh configs/toolchain.config
 #
 # 前缀目录按顺序取：
 #   1. $LLVM_ROOT

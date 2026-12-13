@@ -12,8 +12,10 @@
 # 顺序上有两点不能改：
 #   1. setup-go / UPX 改的是"后续 step"的 PATH，必须排在真正用到它们的步骤
 #      之前（Configure golang-bootstrap 用 go，Compile 用 upx）
-#   2. "Configure golang-bootstrap" 必须在 "Download package" 之前 —— 它写的是
-#      configs/<cfg>.config，那一步会把该文件移成 ImmortalWrt/.config
+#   2. 两个写入主机工具链路径的步骤（Install LLVM toolchain、
+#      Configure golang-bootstrap）都写 configs/toolchain.config，必须排在
+#      "Download package" 之前 —— 那一步才会把 configs/<cfg>.config（diy-part2
+#      已把 toolchain.config 追加进去）移成 ImmortalWrt/.config
 # 脚本细节见 scripts/ 下各文件头部的注释。
 
 name: Build mt7981
@@ -145,6 +147,16 @@ jobs:
         version: latest
         install-only: true
 
+    # 宿主 clang：dae/daed 编译期要 `clang -target bpfel/bpfeb` 现场编 eBPF
+    # 字节码（go generate），bpf-headers 也要用它 prepare 内核头。只要 tarball、
+    # 与源码树无关，所以放在 Clone 之前先跑掉这 675 MB 下载 + 3 GB 解包。
+    # 写 configs/toolchain.config；diy-part2.sh 会把它一并追加进主配置。
+    - name: Install LLVM toolchain
+      if: github.event.inputs.ADDITIONAL_PACKAGES == 'all-sbwml' || github.event.inputs.ADDITIONAL_PACKAGES == 'daede-kenzok8'
+      run: |
+        bash "$GITHUB_WORKSPACE/scripts/$LLVM_SH" "$GITHUB_WORKSPACE/configs/toolchain.config"
+        grep BPF_TOOLCHAIN "$GITHUB_WORKSPACE/configs/toolchain.config" || true
+
     - name: Clone source code
       working-directory: /workdir
       run: |
@@ -159,8 +171,8 @@ jobs:
         GOLANG_BOOTSTRAP_ROOT: ${{ steps.setup-go.outputs.GOROOT }}
       run: |
         echo "Installed Go version: ${{ steps.setup-go.outputs.go-version }}"
-        bash "$GITHUB_WORKSPACE/scripts/$GOLANG_SH" "$GITHUB_WORKSPACE/configs/$CONFIG_FILE"
-        grep GOLANG "$GITHUB_WORKSPACE/configs/$CONFIG_FILE" || true
+        bash "$GITHUB_WORKSPACE/scripts/$GOLANG_SH" "$GITHUB_WORKSPACE/configs/toolchain.config"
+        grep GOLANG "$GITHUB_WORKSPACE/configs/toolchain.config" || true
 
     - name: Apply patches
       run: |

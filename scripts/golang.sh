@@ -17,12 +17,14 @@
 #     with:
 #       go-version: 'oldstable'
 #
-# 本脚本只做一件事：把那个 GOROOT 写进 configs/<配置文件>，对应
+# 本脚本只做一件事：把那个 GOROOT 写进 configs/toolchain.config，对应
 # CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT，让 golang 包用它当 GOROOT_BOOTSTRAP。
+# toolchain.config 专门收"只有构建时才知道的路径"（另一个是 llvm-toolchain.sh
+# 写的 BPF 工具链前缀），最终由 diy-part2.sh 一起追加进主配置。
 #
 # 用法：
-#   GOLANG_BOOTSTRAP_ROOT="$GOROOT" bash scripts/golang.sh configs/mt7981-xxx.config
-#   bash scripts/golang.sh configs/mt7981-xxx.config /opt/hostedtoolcache/go/x.y.z/x64
+#   GOLANG_BOOTSTRAP_ROOT="$GOROOT" bash scripts/golang.sh configs/toolchain.config
+#   bash scripts/golang.sh configs/toolchain.config /opt/hostedtoolcache/go/x.y.z/x64
 #
 # 【这一步省掉了什么】
 #   golang-bootstrap 要用 1.4 → 1.17.13 → 1.20.14 → 1.22.12 → 1.24.13 连续编译

@@ -166,18 +166,19 @@
 | --- | --- | --- |
 | Check Server Performance | 打印 CPU/内存/磁盘信息（`lshw` 缺失时跳过） | - |
 | Checkout | 检出本仓库 | - |
-| Initialization environment | 先删掉 runner 上无关的预装 SDK（约 20 GB），再由 `scripts/init.sh` 装依赖：固定 `gcc-15`、可选 LLVM 23（默认关）、现场编译 `padjffs2` 与 `po2lmo`；仅支持 Ubuntu 26.04 (resolute) | 15 min |
+| Initialization environment | 先删掉 runner 上无关的预装 SDK（约 20 GB），再由 `scripts/init.sh` 装依赖：固定 `gcc-15`、现场编译 `padjffs2` 与 `po2lmo`（不装 llvm，需要时由下一步的预编译包提供）；仅支持 Ubuntu 26.04 (resolute) | 15 min |
 | Setup Go toolchain | `actions/setup-go@v7`，`go-version: oldstable`；只取 `GOROOT` 供下一步使用（脚本不再装 Go） | - |
 | Install latest UPX | `crazy-max/ghaction-upx@v4`（latest），供上游 Makefile 里仍保留 `upx` 调用的包使用 | - |
+| Install LLVM toolchain | 仅 `all-sbwml` / `daede-kenzok8` 档执行：`scripts/llvm-toolchain.sh` 下载解包宿主 LLVM/Clang，把 `CONFIG_BPF_TOOLCHAIN_HOST(_PATH)` 写进 `configs/toolchain.config`（放在 Clone 之前，只下 tarball 不碰源码树） | - |
 | Clone source code | `git clone -b 25.12 --depth=1` 到 `/workdir/ImmortalWrt` 并软链回工作区 | - |
-| Configure golang-bootstrap | `scripts/golang.sh` 写 `CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT` 并关掉 `CONFIG_GOLANG_BUILD_BOOTSTRAP`，跳过 `golang-bootstrap` 的五级自举 | - |
+| Configure golang-bootstrap | `scripts/golang.sh` 把 `CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT` 与 `CONFIG_GOLANG_BUILD_BOOTSTRAP=n` 写进 `configs/toolchain.config`，跳过 `golang-bootstrap` 的五级自举 | - |
 | Apply patches | 按文件名顺序对 `patch/mt7981/*.patch` 执行 `patch -p1 --batch --forward`；目录不存在或没有 `.patch` 时打印提示并跳过（当前仓库未放置） | - |
 | Apply 512M RAM device patch | 仅 `MEMORY_512M=true` 时执行：应用 `patch/512m/0001-dts-memory-512m.patch`，并校验两个 DTSI 的 512M 范围 | - |
 | Cache Toolchain | 仅 `Cache=true` 时执行 | - |
 | Load custom feeds (DIY_P1) | 仓库根有 `feeds.conf.default` 时先替换；再执行 `scripts/diy-part1.sh`（当前只保留注释掉的 dnsmasq 缓存改动） | - |
 | Update feeds | `./scripts/feeds update -a` | - |
 | Install feeds | `./scripts/feeds install -a` | - |
-| Load custom configuration (DIY_P2) | `scripts/diy-part2.sh`：替换 SmartDNS、Argon 主题、Rust 工具链，切换 `golang/host` 默认版本，克隆所选插件集并追加配置片段；`daede-kenzok8` 档另调 `scripts/llvm-toolchain.sh` 装宿主 clang | - |
+| Load custom configuration (DIY_P2) | `scripts/diy-part2.sh`：替换 SmartDNS、Argon 主题、Rust 工具链，切换 `golang/host` 默认版本，克隆所选插件集并追加配置片段；把各档共用的 `toolchain.config`（运行时工具链路径）与所选片段依次追加到主配置 | - |
 | Configure firmware options | `scripts/configure-firmware.sh`：重写固件选项并替换 `config_generate` 中的 LAN IP/掩码 | - |
 | Download package | 把配置移成 `.config`，`make defconfig`，`make download -j8`，清理 `dl/` 中小于 1KB 的失败下载 | 90 min |
 | Compile the firmware | `make -j$(nproc)`，失败时回退 `make -j1 V=s` | 240 min |
@@ -215,7 +216,7 @@
 │   ├── diy-part1.sh                    # feeds update 之前执行
 │   ├── diy-part2.sh                    # feeds install 之后执行（换包 + 追加插件集）
 │   ├── golang.sh                       # 指定 golang 包的外部 bootstrap 根目录
-│   ├── llvm-toolchain.sh               # daede-kenzok8 档：下载解包宿主 LLVM/Clang 并写入 BPF 工具链配置
+│   ├── llvm-toolchain.sh               # all-sbwml / daede-kenzok8 档：下载解包宿主 LLVM/Clang 并写 toolchain.config
 │   └── configure-firmware.sh           # 固件选项 / LAN IP 处理
 └── LICENSE                             # MIT
 ```
@@ -224,7 +225,9 @@
 
 `mt7981.config` 是**差分式配置**（类似 `diffconfig.sh` 的输出），只记录与上游默认值的差异，最终由 `make defconfig` 补全。因此其中看不到 `dnsmasq`、`firewall` 等默认包属于正常现象。
 
-其余 `*.config` 是**配置片段**，由 `diy-part2.sh` 按 `ADDITIONAL_PACKAGES` 的选择顺序追加到主配置尾部；`none` 档不追加任何片段，并会从主配置里删掉 `kmod-tun`、`kmod-warp`。
+其余 `*.config` 是**配置片段**，由 `diy-part2.sh` 追加到主配置尾部，顺序即 `ADDITIONAL_CONFIGS` 里的顺序；`none` 档只追加 `toolchain.config`，并会从主配置里删掉 `kmod-tun`、`kmod-warp`。
+
+`toolchain.config` 比较特殊：它是**运行时生成**的，仓库里只有注释，构建时由 `golang.sh`（GOROOT）与 `llvm-toolchain.sh`（LLVM 前缀）把各自的绝对路径写进去，所以它排在 `ADDITIONAL_CONFIGS` 第一位、所有档位都带。
 
 ### 补丁说明
 
@@ -273,7 +276,7 @@ Go 由 `actions/setup-go` 提供（`go-version: oldstable`），不走 apt；run
 
   这样 `golang-bootstrap` 变成空包（依赖链仍在，警告消失、一次都不编译），`golang1.27/host` 用 setup-go 那份 Go 编一遍。路径取自 `steps.setup-go.outputs.GOROOT`，写入前会先删掉已有条目。
 - **前置校验**：`bin/go` 可执行且 `src/` 存在（`make.bash` 要重编标准库），不会带着坏 GOROOT 编译十几分钟后才失败。
-- 脚本也可本地单跑：`bash scripts/golang.sh configs/mt7981.config "$(go env GOROOT)"`，不传 GOROOT 时会自己问 `go env`。
+- 脚本也可本地单跑：`bash scripts/golang.sh configs/toolchain.config "$(go env GOROOT)"`，不传 GOROOT 时会自己问 `go env`；`bash scripts/llvm-toolchain.sh configs/toolchain.config` 同理（`LLVM_ROOT=` 可改解包位置）。
 
 ### 4. 新增补丁
 

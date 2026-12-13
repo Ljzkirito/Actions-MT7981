@@ -32,13 +32,6 @@ KSMALL_REPO="https://github.com/kenzok8/small"
 KDAE_REPO="https://github.com/kenzok8/openwrt-daede"
 
 # ---------------------------------------------------------------------------
-# scripts/ 下的辅助脚本（工作流里有同名环境变量，本地直接跑就用默认值）
-# ---------------------------------------------------------------------------
-# llvm-toolchain.sh 只有 daede-kenzok8 档用到：下载解包宿主 clang，并把 BPF 工具链的
-# 前缀写进配置片段；版本与下载地址都收在那个脚本里，这里只管调用。
-LLVM_SH="${LLVM_SH:-llvm-toolchain.sh}"
-
-# ---------------------------------------------------------------------------
 # 构建参数
 # ---------------------------------------------------------------------------
 # golang/host 解析到的 Go 主次版本号（25.12 feeds 默认 1.26）。必须与
@@ -177,7 +170,11 @@ fi
 # 每个仓库克隆到 package/ 下自己的目录（构建会递归扫描 package/）。feeds 里
 # 安装过的同名包会被删掉，保证本地这份是唯一的一份。
 ADDITIONAL_PACKAGES="${ADDITIONAL_PACKAGES:-none}"
-ADDITIONAL_CONFIGS=()
+# toolchain.config 放的是构建时才有的绝对路径（宿主 Go 的 GOROOT、LLVM/Clang 前缀），
+# 由工作流的 Install LLVM toolchain / Configure golang-bootstrap 两步提前写进这个
+# 片段。它跟档位无关、所有档位都要带：丢了 golang 那行会退回五级自举，丢了 BPF
+# 那两行则是 dae/daed 编译 eBPF 时找不到 clang。排在第一位，片段内容顺序不影响取值。
+ADDITIONAL_CONFIGS=(toolchain.config)
 
 # 本脚本的工作目录是 ImmortalWrt/（工作流先 cd 进去再调用），但 CONFIG_FILE
 # 是 Actions-MT7981 仓库根目录下 configs/ 里的文件名。这里一次性解析成绝对
@@ -247,11 +244,14 @@ case "$ADDITIONAL_PACKAGES" in
     git clone --depth=1 "$KDAE_REPO" package/daede
     rm -rf package/daede/{ci,docs,scripts,.github}
     remove_feed_duplicates package/daede
-    # 宿主 clang：dae/daed 的 go generate 与 bpf-headers 都要
-    # `clang -target bpfel/bpfeb`。llvm-toolchain.sh 负责下载解包，并把
-    # CONFIG_BPF_TOOLCHAIN_HOST / _HOST_PATH 写进这个片段的末尾（片段随后被
-    # cat 到 .config，这两行就落在片段最后面）。
-    bash "$WORKSPACE/scripts/$LLVM_SH" "$WORKSPACE/configs/daede-kenzok8.config" || exit 1
+    # 宿主 clang 由工作流的 "Install LLVM toolchain" 步骤提前写进 toolchain.config
+    # （它在 Clone 之前跑，只下 tarball，不碰源码树）。这里只确认它真的写了：
+    # 少了这两行，bpf.mk 会掉到 PATH 里的 clang，报错信息很难对上原因。
+    grep -q '^CONFIG_BPF_TOOLCHAIN_HOST_PATH=' "$WORKSPACE/configs/toolchain.config" || {
+      echo "错误：configs/toolchain.config 里没有 CONFIG_BPF_TOOLCHAIN_HOST_PATH" >&2
+      echo "      daede-kenzok8 档需要工作流的 Install LLVM toolchain 步骤先跑" >&2
+      exit 1
+    }
     ;;
   *)
     # none：不附加插件集时，kmod-tun、kmod-warp 没人用，从配置里删掉省内核体积
