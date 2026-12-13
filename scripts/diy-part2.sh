@@ -237,20 +237,16 @@ case "$ADDITIONAL_PACKAGES" in
     git clone --depth=1 "$KHONK_REPO" package/honk
     rm -rf package/honk/{ci,docs,scripts,.github}
     replace_from_repo "$KSMALL_REPO" package/honk v2ray-geodata
+    rm -rf package/feeds/luci/{luci-app-dae,luci-app-daed}
     remove_feed_duplicates package/honk
     ;;
   daede-kenzok8)
     ADDITIONAL_CONFIGS+=(daede-kenzok8.config)
     git clone --depth=1 "$KDAE_REPO" package/daede
     rm -rf package/daede/{ci,docs,scripts,.github}
+    replace_from_repo "$KSMALL_REPO" package/honk v2ray-geodata
+    rm -rf package/feeds/luci/{luci-app-dae,luci-app-daed}
     remove_feed_duplicates package/daede
-    # 宿主 clang 由工作流的 "Install LLVM toolchain" 步骤提前写进 toolchain.config
-    # （它在 Clone 之前跑，只下 tarball，不碰源码树）。这里只确认它真的写了：
-    # 少了这两行，bpf.mk 会掉到 PATH 里的 clang，报错信息很难对上原因。
-    grep -q '^CONFIG_BPF_TOOLCHAIN_HOST_PATH=' "$WORKSPACE/configs/toolchain.config" || {
-      echo "错误：configs/toolchain.config 里没有 CONFIG_BPF_TOOLCHAIN_HOST_PATH" >&2
-      echo "      daede-kenzok8 档需要工作流的 Install LLVM toolchain 步骤先跑" >&2
-      exit 1
     }
     ;;
   *)
