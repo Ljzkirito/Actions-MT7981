@@ -13,7 +13,7 @@
 #     也不往 /usr/bin 建软链
 #   - 不单独装 node：apt 的 uglifyjs 依赖 nodejs，装它就顺带把 node 拉进来
 #   - 不再编译/安装 upx：由 workflow 的 crazy-max/ghaction-upx 提供
-#     （本仓库的包都做了 remove_upx_calls，upx 只是留在 PATH 上备用）
+#     （diy-part2.sh 会对部分包做 remove_upx_calls，upx 只留在 PATH 备用）
 #
 # 注意：脚本内统一使用 apt-get(8)。apt(8) 的 CLI 面向人机交互，非 tty 环境下
 # 会打印 "WARNING: apt does not have a stable CLI interface. Use with caution

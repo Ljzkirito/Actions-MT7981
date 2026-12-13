@@ -9,7 +9,7 @@
 # 文件名：diy-part2.sh
 # 用途：OpenWrt DIY 脚本第 2 部分（feeds install 之后执行）
 #
-# 由工作流 step "Load custom configuration (DIY_P2_SH)" 调用：工作流先 cd 进
+# 由工作流 step "Load custom configuration (diy-part2.sh)" 调用：工作流先 cd 进
 # ImmortalWrt/，再执行本脚本。执行时机在 feeds update/install 之后，所以
 #   - feeds/ 下的包可以直接删、可以覆盖（下一步 make 只会按配置编译）
 #   - package/ 是本地的包目录，会递归被扫描，克隆进来的目录不用再 feeds install
@@ -35,15 +35,17 @@ MosDNS_REPO="https://github.com/sbwml/luci-app-mosdns"
 # 所以先删掉 feeds 里的那份，再清掉指向它的失效软链（-xtype l）。
 remove_feed_duplicates() {
   local repo_dir="$1" pkgdir pkgname
-  [ -d "$repo_dir" ] || return 0
-  for pkgdir in "$repo_dir"/*/; do
-    [ -f "$pkgdir/Makefile" ] || continue
-    pkgname=$(basename "$pkgdir")
-    [ -n "$pkgname" ] || continue
-    find feeds -type d -name "$pkgname" -prune \
-      -exec sh -c '[ -f "$1/Makefile" ] && rm -rf "$1" && echo "removed $1"' _ {} \; 2>/dev/null || true
-  done
-  # 清掉 feeds install -a 留下、已经指向被删目录的软链
+  if [ -d "$repo_dir" ]; then
+    for pkgdir in "$repo_dir"/*/; do
+      [ -f "$pkgdir/Makefile" ] || continue
+      pkgname=$(basename "$pkgdir")
+      [ -n "$pkgname" ] || continue
+      find feeds -type d -name "$pkgname" -prune \
+        -exec sh -c '[ -f "$1/Makefile" ] && rm -rf "$1" && echo "removed $1"' _ {} \; 2>/dev/null || true
+    done
+  fi
+  # 清掉 feeds install -a 留下、已经指向被删目录的软链。即使上面因为目录不存在
+  # 而没扫到任何包，这一步也照跑：删过 feeds 源码的分支都靠它收拾断链。
   find package/feeds -xtype l -delete 2>/dev/null || true
 }
 
@@ -121,11 +123,9 @@ rm -rf feeds/luci/themes/luci-theme-argon && echo "removed feeds/luci/themes/luc
 git clone https://github.com/jerrykuku/luci-theme-argon.git feeds/luci/themes/luci-theme-argon
 git -C feeds/luci/themes/luci-theme-argon checkout 1991a8e29ef6a086fb566517675edc85b1be629a
 
-# Go：21.02 feeds 自带的是 1.19.x 单包布局，换成 sbwml 的新版（当前 1.27.5）。
-# 包名仍是 golang、host 依赖仍是 golang/host，所以 21.02 里的
-# PKG_BUILD_DEPENDS:=golang/host 不用改；golang.sh 会把 runner 的 Go
-# 写成它的 bootstrap 根，省掉一次自举编译。
-rm -rf feeds/packages/lang/golang && echo "removed feeds/packages/lang/golang"
+# 换 Go 工具链：feeds 里是 1.19.x，换成 sbwml 的 27.x（Go 1.27.5），
+# 新版包依赖的新语法/新 API 才有得用
+rm -rf feeds/packages/lang/golang && echo "Update golang latest version"
 git clone --depth=1 https://github.com/sbwml/packages_lang_golang feeds/packages/lang/golang
 
 # Rust：21.02 的 feeds 里没有 rust 包（21.02 时代它还没进 packages），
@@ -139,7 +139,10 @@ git clone https://github.com/sbwml/packages_lang_rust package/lang/rust
 # 每个仓库克隆到 package/ 下自己的目录（构建会递归扫描 package/）。feeds 里
 # 安装过的同名包会被删掉，保证本地这份是唯一的一份。
 ADDITIONAL_PACKAGES="${ADDITIONAL_PACKAGES:-none}"
-ADDITIONAL_CONFIGS=()
+# toolchain.config 放的是构建时才有的绝对路径（宿主 Go 的 GOROOT），
+# 由工作流的 Configure golang-bootstrap 两步提前写进这个片段。
+# 它跟档位无关、所有档位都要带。排在第一位，片段内容顺序不影响取值。
+ADDITIONAL_CONFIGS=(toolchain.config)
 
 # 本脚本的工作目录是 ImmortalWrt/（工作流先 cd 进去再调用），但 CONFIG_FILE
 # 是 Actions-MT7981 仓库根目录下 configs/ 里的文件名。这里一次性解析成绝对
@@ -190,14 +193,14 @@ case "$ADDITIONAL_PACKAGES" in
     remove_feed_duplicates package/passwall-packages
     ;;
   all-sbwml)
-    # 一次装齐：四份片段按顺序追加到主配置尾部
-    ADDITIONAL_CONFIGS+=(helloworld.config passwall.config passwall2.config other.config)
+    # 一次装齐：四份片段按顺序追加，后追加的同名项覆盖先追加的
+    ADDITIONAL_CONFIGS+=(helloworld.config passwall.config passwall2.config extra-sbwml.config)
     git clone --depth=1 "$SBWML_REPO" package/helloworld
     git clone --depth=1 -b openwrt-21.02 "$MosDNS_REPO" package/mosdns
     remove_feed_duplicates package/mosdns
-    # 全量仓库里与本地已有包重名的目录先摘出去：smartdns 与
-    # package/smartdns-custom 重名；其余目录与前面两档克隆的面板/核心功能重叠，
-    # 部分还依赖 21.02 没有的 firewall4
+    # 全量仓库里与本地已有包重名的目录先摘出去：smartdns 使用自维护仓库的 prebuilt 分支
+    # 其余目录依赖 21.02 没有的 firewall4。
+    # 如果要使用mihomo-alpha，请rm -rf package/helloworld/mihomo-meta
     rm -rf package/helloworld/{smartdns,dae,luci-app-dae,daed,luci-app-daed,luci-app-homeproxy,momo,luci-app-momo,nikki,luci-app-nikki,shadowsocks-libev}
     sed -i 's/ +libopenssl-legacy//g' package/helloworld/shadowsocksr-libev/Makefile
     remove_feed_duplicates package/helloworld
