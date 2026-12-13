@@ -249,11 +249,6 @@ case "$ADDITIONAL_PACKAGES" in
     git clone --depth=1 "$KDAE_REPO" package/daede
     rm -rf package/daede/{ci,docs,scripts,.github}
     replace_from_repo "$KSMALL_REPO" package/daede v2ray-geodata
-    # feeds/luci 自带 luci-app-dae 与 luci-app-daed（另两套面板，管的是同一份
-    # /etc/config/daed），删掉源码目录让那两个包不进包索引；用 kenzok8 的
-    # luci-app-daede 一套面板就够，避免三个入口抢配置。
-    # 删源码后 package/feeds/luci/luci-app-dae{,d} 变成断链，由紧随的
-    # remove_feed_duplicates 末尾那句 find package/feeds -xtype l -delete 清掉。
     rm -rf feeds/luci/applications/{luci-app-dae,luci-app-daed} \
       && echo "removed feeds/luci/applications/luci-app-dae,luci-app-daed"
     remove_feed_duplicates package/daede
