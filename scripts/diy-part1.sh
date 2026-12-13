@@ -9,7 +9,7 @@
 # 文件名：diy-part1.sh
 # 用途：OpenWrt DIY 脚本第 1 部分（feeds update 之前执行）
 #
-# 由工作流 step "Load custom feeds (DIY_P1_SH)" 调用：工作流先 cd 进
+# 由工作流 step "Load custom feeds (diy-part1.sh)" 调用：工作流先 cd 进
 # ImmortalWrt/，再执行本脚本，所以下面的路径都是相对源码树根目录的。
 # 此时 feeds 还没 update/install，改的是源码树自带的文件（include/、
 # package/ 下的原包），因此这些改动对后续所有 feeds 包都生效。

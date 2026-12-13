@@ -63,10 +63,6 @@ env:
   REPO_BRANCH: '25.12'
   CONFIG_FILE: mt7981.config
   FEEDS_CONF: feeds.conf.default
-  DIY_P1_SH: diy-part1.sh
-  DIY_P2_SH: diy-part2.sh
-  GOLANG_SH: golang.sh
-  CONFIGURE_SH: configure-firmware.sh
   UPLOAD_BIN_DIR: false
   UPLOAD_RELEASE: true
   TZ: Asia/Shanghai
@@ -133,7 +129,7 @@ jobs:
         GOLANG_BOOTSTRAP_ROOT: ${{ steps.setup-go.outputs.GOROOT }}
       run: |
         echo "Installed Go version: ${{ steps.setup-go.outputs.go-version }}"
-        bash "$GITHUB_WORKSPACE/scripts/$GOLANG_SH" "$GITHUB_WORKSPACE/configs/toolchain.config"
+        bash "$GITHUB_WORKSPACE/scripts/golang.sh" "$GITHUB_WORKSPACE/configs/toolchain.config"
         grep GOLANG "$GITHUB_WORKSPACE/configs/toolchain.config" || true
 
     - name: Install LLVM toolchain
@@ -218,12 +214,12 @@ jobs:
         prefix: ${{ github.workspace }}/ImmortalWrt
 
     # feeds update 之前：仓库根有 feeds.conf.default 就替换上游同名文件
-    - name: Load custom feeds (DIY_P1_SH)
+    - name: Load custom feeds (diy-part1.sh)
       run: |
         [ -e $FEEDS_CONF ] && mv $FEEDS_CONF ImmortalWrt/feeds.conf.default
-        chmod +x $GITHUB_WORKSPACE/scripts/$DIY_P1_SH
+        chmod +x $GITHUB_WORKSPACE/scripts/diy-part1.sh
         cd ImmortalWrt
-        $GITHUB_WORKSPACE/scripts/$DIY_P1_SH
+        $GITHUB_WORKSPACE/scripts/diy-part1.sh
 
     - name: Update feeds
       run: cd ImmortalWrt && ./scripts/feeds update -a
@@ -232,14 +228,14 @@ jobs:
       run: cd ImmortalWrt && ./scripts/feeds install -a
 
     # feeds install 之后：仓库根有 files/ 就覆盖进源码树，然后跑 diy-part2.sh
-    - name: Load custom configuration (DIY_P2_SH)
+    - name: Load custom configuration (diy-part2.sh)
       env:
         ADDITIONAL_PACKAGES: ${{ github.event.inputs.ADDITIONAL_PACKAGES }}
       run: |
         [ -e files ] && mv files ImmortalWrt/files
-        chmod +x $GITHUB_WORKSPACE/scripts/$DIY_P2_SH
+        chmod +x $GITHUB_WORKSPACE/scripts/diy-part2.sh
         cd ImmortalWrt
-        $GITHUB_WORKSPACE/scripts/$DIY_P2_SH
+        $GITHUB_WORKSPACE/scripts/diy-part2.sh
 
     # 这里的输入永远优先于 configs/*.config 里的同名条目（脚本先删旧行再重写）
     - name: Configure firmware options
@@ -250,8 +246,8 @@ jobs:
         IPTV_PACKAGES: ${{ github.event.inputs.IPTV_PACKAGES }}
         MTKHQOS: ${{ github.event.inputs.MTKHQOS }}
       run: |
-        chmod +x "$GITHUB_WORKSPACE/scripts/$CONFIGURE_SH"
-        "$GITHUB_WORKSPACE/scripts/$CONFIGURE_SH"
+        chmod +x "$GITHUB_WORKSPACE/scripts/configure-firmware.sh"
+        "$GITHUB_WORKSPACE/scripts/configure-firmware.sh"
 
     - name: Download package
       id: package

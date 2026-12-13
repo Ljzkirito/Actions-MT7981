@@ -9,7 +9,7 @@
 # 文件名：diy-part2.sh
 # 用途：OpenWrt DIY 脚本第 2 部分（feeds install 之后执行）
 #
-# 由工作流 step "Load custom configuration (DIY_P2_SH)" 调用：工作流先 cd 进
+# 由工作流 step "Load custom configuration (diy-part2.sh)" 调用：工作流先 cd 进
 # ImmortalWrt/，再执行本脚本。执行时机在 feeds update/install 之后，所以
 #   - feeds/ 下的包可以直接删、可以覆盖（下一步 make 只会按配置编译）
 #   - package/ 是本地的包目录，会递归被扫描，克隆进来的目录不用再 feeds install
