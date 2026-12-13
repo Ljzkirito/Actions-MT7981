@@ -177,7 +177,7 @@
 | Load custom feeds (DIY_P1) | 仓库根有 `feeds.conf.default` 时先替换；再执行 `scripts/diy-part1.sh`（当前只保留注释掉的 dnsmasq 缓存改动） | - |
 | Update feeds | `./scripts/feeds update -a` | - |
 | Install feeds | `./scripts/feeds install -a` | - |
-| Load custom configuration (DIY_P2) | `scripts/diy-part2.sh`：替换 SmartDNS、Argon 主题、Rust 工具链，切换 `golang/host` 默认版本，克隆所选插件集并追加配置片段；`daede` 档另调 `scripts/llvm-toolchain.sh` 装宿主 clang | - |
+| Load custom configuration (DIY_P2) | `scripts/diy-part2.sh`：替换 SmartDNS、Argon 主题、Rust 工具链，切换 `golang/host` 默认版本，克隆所选插件集并追加配置片段；`daede-kenzok8` 档另调 `scripts/llvm-toolchain.sh` 装宿主 clang | - |
 | Configure firmware options | `scripts/configure-firmware.sh`：重写固件选项并替换 `config_generate` 中的 LAN IP/掩码 | - |
 | Download package | 把配置移成 `.config`，`make defconfig`，`make download -j8`，清理 `dl/` 中小于 1KB 的失败下载 | 90 min |
 | Compile the firmware | `make -j$(nproc)`，失败时回退 `make -j1 V=s` | 240 min |
@@ -215,7 +215,7 @@
 │   ├── diy-part1.sh                    # feeds update 之前执行
 │   ├── diy-part2.sh                    # feeds install 之后执行（换包 + 追加插件集）
 │   ├── golang.sh                       # 指定 golang 包的外部 bootstrap 根目录
-│   ├── llvm-toolchain.sh               # daede 档：下载解包宿主 LLVM/Clang 并写入 BPF 工具链配置
+│   ├── llvm-toolchain.sh               # daede-kenzok8 档：下载解包宿主 LLVM/Clang 并写入 BPF 工具链配置
 │   └── configure-firmware.sh           # 固件选项 / LAN IP 处理
 └── LICENSE                             # MIT
 ```

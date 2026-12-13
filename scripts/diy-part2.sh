@@ -34,7 +34,7 @@ KDAE_REPO="https://github.com/kenzok8/openwrt-daede"
 # ---------------------------------------------------------------------------
 # scripts/ 下的辅助脚本（工作流里有同名环境变量，本地直接跑就用默认值）
 # ---------------------------------------------------------------------------
-# llvm-toolchain.sh 只有 daede 档用到：下载解包宿主 clang，并把 BPF 工具链的
+# llvm-toolchain.sh 只有 daede-kenzok8 档用到：下载解包宿主 clang，并把 BPF 工具链的
 # 前缀写进配置片段；版本与下载地址都收在那个脚本里，这里只管调用。
 LLVM_SH="${LLVM_SH:-llvm-toolchain.sh}"
 
@@ -227,7 +227,7 @@ case "$ADDITIONAL_PACKAGES" in
     ;;
   all-sbwml)
     # 一次装齐：五份片段按顺序追加，后追加的同名项覆盖先追加的
-    ADDITIONAL_CONFIGS+=(helloworld.config passwall.config passwall2.config nikki.config other.config)
+    ADDITIONAL_CONFIGS+=(helloworld.config passwall.config passwall2.config nikki.config extra-sbwml.config)
     git clone --depth=1 "$SBWML_REPO" package/helloworld
     git clone --depth=1 -b v5 "$MosDNS_REPO" package/mosdns
     remove_feed_duplicates package/mosdns
@@ -235,15 +235,15 @@ case "$ADDITIONAL_PACKAGES" in
     # 如果要使用mihomo-alpha，请rm -rf package/helloworld/mihomo-meta
     remove_feed_duplicates package/helloworld
     ;;
-  honk)
-    ADDITIONAL_CONFIGS+=(honk.config)
+  honk-kenzok8)
+    ADDITIONAL_CONFIGS+=(honk-kenzok8.config)
     git clone --depth=1 "$KHONK_REPO" package/honk
     rm -rf package/honk/{ci,docs,scripts,.github}
     replace_from_repo "$KSMALL_REPO" package/honk v2ray-geodata
     remove_feed_duplicates package/honk
     ;;
-  daede)
-    ADDITIONAL_CONFIGS+=(daede.config)
+  daede-kenzok8)
+    ADDITIONAL_CONFIGS+=(daede-kenzok8.config)
     git clone --depth=1 "$KDAE_REPO" package/daede
     rm -rf package/daede/{ci,docs,scripts,.github}
     remove_feed_duplicates package/daede
@@ -251,7 +251,7 @@ case "$ADDITIONAL_PACKAGES" in
     # `clang -target bpfel/bpfeb`。llvm-toolchain.sh 负责下载解包，并把
     # CONFIG_BPF_TOOLCHAIN_HOST / _HOST_PATH 写进这个片段的末尾（片段随后被
     # cat 到 .config，这两行就落在片段最后面）。
-    bash "$WORKSPACE/scripts/$LLVM_SH" "$WORKSPACE/configs/daede.config" || exit 1
+    bash "$WORKSPACE/scripts/$LLVM_SH" "$WORKSPACE/configs/daede-kenzok8.config" || exit 1
     ;;
   *)
     # none：不附加插件集时，kmod-tun、kmod-warp 没人用，从配置里删掉省内核体积
