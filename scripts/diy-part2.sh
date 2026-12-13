@@ -135,8 +135,6 @@ git clone https://github.com/jerrykuku/luci-theme-argon.git feeds/luci/themes/lu
 if [ -d feeds/luci/applications/luci-app-argon-config ]; then
   echo "Found luci-app-argon-config, removing ..."
   rm -rf feeds/luci/applications/luci-app-argon-config
-  # 删源码会留下 package/feeds/luci/luci-app-argon-config 断链；none 档后面不会
-  # 再调 remove_feed_duplicates，所以就地清一次（其余分支由那个函数兜底）。
   find package/feeds -xtype l -delete 2>/dev/null || true
 fi
 

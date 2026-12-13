@@ -8,15 +8,6 @@
 # 用途：用 GitHub Actions 云编译 OpenWrt
 # 硬盘释放来自于https://github.com/klttr/ActionsBuildOpenWRT
 #
-# 编译 ImmortalWrt（MTK SDK，25.12 分支），一次产出 360 T7 与 WR30U。
-# 顺序上有两点不能改：
-#   1. setup-go / UPX 改的是"后续 step"的 PATH，必须排在真正用到它们的步骤
-#      之前（Configure golang-bootstrap 用 go，Compile 用 upx）
-#   2. 两个写入主机工具链路径的步骤（Install LLVM toolchain、
-#      Configure golang-bootstrap）都写 configs/toolchain.config，必须排在
-#      "Download package" 之前 —— 那一步才会把 configs/<cfg>.config（diy-part2
-#      已把 toolchain.config 追加进去）移成 ImmortalWrt/.config
-# 脚本细节见 scripts/ 下各文件头部的注释。
 
 name: Build mt7981
 
@@ -75,7 +66,6 @@ env:
   DIY_P1_SH: diy-part1.sh
   DIY_P2_SH: diy-part2.sh
   GOLANG_SH: golang.sh
-  LLVM_SH: llvm-toolchain.sh
   CONFIGURE_SH: configure-firmware.sh
   UPLOAD_BIN_DIR: false
   UPLOAD_RELEASE: true
@@ -138,24 +128,35 @@ jobs:
         check-latest: false
         cache: false
 
-    # 只装不使用：个别包的 Makefile 仍会调用 upx，PATH 里没有它会直接报错。
-    # 本仓库还会对那些包做 remove_upx_calls（见 scripts/diy-part2.sh），
-    # 所以这里装的是"兜底"，不是压缩来源。
+    - name: Configure golang-bootstrap
+      env:
+        GOLANG_BOOTSTRAP_ROOT: ${{ steps.setup-go.outputs.GOROOT }}
+      run: |
+        echo "Installed Go version: ${{ steps.setup-go.outputs.go-version }}"
+        bash "$GITHUB_WORKSPACE/scripts/$GOLANG_SH" "$GITHUB_WORKSPACE/configs/toolchain.config"
+        grep GOLANG "$GITHUB_WORKSPACE/configs/toolchain.config" || true
+
+    - name: Install LLVM toolchain
+      if: github.event.inputs.ADDITIONAL_PACKAGES == 'all-sbwml' || github.event.inputs.ADDITIONAL_PACKAGES == 'daede-kenzok8'
+      uses: sbwml/actions@install-llvm
+
+    # action 只跑了一句 clang --version：既不做完整性校验，也不确认 bpf.mk 实际
+    # 要的另外四件（llc / opt / llvm-dis / llvm-strip）和 BPF 后端在不在。
+    # 缺了会在十几分钟后的包编译里报 "xxx-not-found"，这里几行提前失败。
+    - name: Verify LLVM toolchain
+      if: github.event.inputs.ADDITIONAL_PACKAGES == 'all-sbwml' || github.event.inputs.ADDITIONAL_PACKAGES == 'daede-kenzok8'
+      run: |
+        for t in clang llc opt llvm-dis llvm-strip; do
+          [ -x "/opt/clang/bin/$t" ] || { echo "错误：缺少 /opt/clang/bin/$t" >&2; exit 1; }
+        done
+        /opt/clang/bin/clang --target=bpfel -dM -E - </dev/null >/dev/null
+        /opt/clang/bin/clang --version | head -n 1
+
     - name: Install latest UPX
       uses: crazy-max/ghaction-upx@v4
       with:
         version: latest
         install-only: true
-
-    # 宿主 clang：dae/daed 编译期要 `clang -target bpfel/bpfeb` 现场编 eBPF
-    # 字节码（go generate），bpf-headers 也要用它 prepare 内核头。只要 tarball、
-    # 与源码树无关，所以放在 Clone 之前先跑掉这 675 MB 下载 + 3 GB 解包。
-    # 写 configs/toolchain.config；diy-part2.sh 会把它一并追加进主配置。
-    - name: Install LLVM toolchain
-      if: github.event.inputs.ADDITIONAL_PACKAGES == 'all-sbwml' || github.event.inputs.ADDITIONAL_PACKAGES == 'daede-kenzok8'
-      run: |
-        bash "$GITHUB_WORKSPACE/scripts/$LLVM_SH" "$GITHUB_WORKSPACE/configs/toolchain.config"
-        grep BPF_TOOLCHAIN "$GITHUB_WORKSPACE/configs/toolchain.config" || true
 
     - name: Clone source code
       working-directory: /workdir
@@ -165,14 +166,6 @@ jobs:
         git clone -b "$REPO_BRANCH" --depth=1 "$REPO_URL" ImmortalWrt
         # 源码放 /workdir（nvme），工作区里留软链，后续 step 仍可用相对路径
         ln -sf /workdir/ImmortalWrt $GITHUB_WORKSPACE/ImmortalWrt
-
-    - name: Configure golang-bootstrap
-      env:
-        GOLANG_BOOTSTRAP_ROOT: ${{ steps.setup-go.outputs.GOROOT }}
-      run: |
-        echo "Installed Go version: ${{ steps.setup-go.outputs.go-version }}"
-        bash "$GITHUB_WORKSPACE/scripts/$GOLANG_SH" "$GITHUB_WORKSPACE/configs/toolchain.config"
-        grep GOLANG "$GITHUB_WORKSPACE/configs/toolchain.config" || true
 
     - name: Apply patches
       run: |

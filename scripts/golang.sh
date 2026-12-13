@@ -19,8 +19,8 @@
 #
 # 本脚本只做一件事：把那个 GOROOT 写进 configs/toolchain.config，对应
 # CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT，让 golang 包用它当 GOROOT_BOOTSTRAP。
-# toolchain.config 专门收"只有构建时才知道的路径"（另一个是 llvm-toolchain.sh
-# 写的 BPF 工具链前缀），最终由 diy-part2.sh 一起追加进主配置。
+# toolchain.config 同时放着 BPF 工具链的静态两行，最终由 diy-part2.sh
+# 一起追加进主配置。
 #
 # 用法：
 #   GOLANG_BOOTSTRAP_ROOT="$GOROOT" bash scripts/golang.sh configs/toolchain.config
