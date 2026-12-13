@@ -46,15 +46,17 @@ GO_VERSION="1.27"
 # 所以先删掉 feeds 里的那份，再清掉指向它的失效软链（-xtype l）。
 remove_feed_duplicates() {
   local repo_dir="$1" pkgdir pkgname
-  [ -d "$repo_dir" ] || return 0
-  for pkgdir in "$repo_dir"/*/; do
-    [ -f "$pkgdir/Makefile" ] || continue
-    pkgname=$(basename "$pkgdir")
-    [ -n "$pkgname" ] || continue
-    find feeds -type d -name "$pkgname" -prune \
-      -exec sh -c '[ -f "$1/Makefile" ] && rm -rf "$1" && echo "removed $1"' _ {} \; 2>/dev/null || true
-  done
-  # 清掉 feeds install -a 留下、已经指向被删目录的软链
+  if [ -d "$repo_dir" ]; then
+    for pkgdir in "$repo_dir"/*/; do
+      [ -f "$pkgdir/Makefile" ] || continue
+      pkgname=$(basename "$pkgdir")
+      [ -n "$pkgname" ] || continue
+      find feeds -type d -name "$pkgname" -prune \
+        -exec sh -c '[ -f "$1/Makefile" ] && rm -rf "$1" && echo "removed $1"' _ {} \; 2>/dev/null || true
+    done
+  fi
+  # 清掉 feeds install -a 留下、已经指向被删目录的软链。即使上面因为目录不存在
+  # 而没扫到任何包，这一步也照跑：删过 feeds 源码的分支都靠它收拾断链。
   find package/feeds -xtype l -delete 2>/dev/null || true
 }
 
@@ -133,6 +135,9 @@ git clone https://github.com/jerrykuku/luci-theme-argon.git feeds/luci/themes/lu
 if [ -d feeds/luci/applications/luci-app-argon-config ]; then
   echo "Found luci-app-argon-config, removing ..."
   rm -rf feeds/luci/applications/luci-app-argon-config
+  # 删源码会留下 package/feeds/luci/luci-app-argon-config 断链；none 档后面不会
+  # 再调 remove_feed_duplicates，所以就地清一次（其余分支由那个函数兜底）。
+  find package/feeds -xtype l -delete 2>/dev/null || true
 fi
 
 # 换 Rust 工具链：上游定期清理LLVM artifacts使得llvm.download-ci-llvm = true失败
@@ -237,17 +242,21 @@ case "$ADDITIONAL_PACKAGES" in
     git clone --depth=1 "$KHONK_REPO" package/honk
     rm -rf package/honk/{ci,docs,scripts,.github}
     replace_from_repo "$KSMALL_REPO" package/honk v2ray-geodata
-    rm -rf package/feeds/luci/{luci-app-dae,luci-app-daed}
     remove_feed_duplicates package/honk
     ;;
   daede-kenzok8)
     ADDITIONAL_CONFIGS+=(daede-kenzok8.config)
     git clone --depth=1 "$KDAE_REPO" package/daede
     rm -rf package/daede/{ci,docs,scripts,.github}
-    replace_from_repo "$KSMALL_REPO" package/honk v2ray-geodata
-    rm -rf package/feeds/luci/{luci-app-dae,luci-app-daed}
+    replace_from_repo "$KSMALL_REPO" package/daede v2ray-geodata
+    # feeds/luci 自带 luci-app-dae 与 luci-app-daed（另两套面板，管的是同一份
+    # /etc/config/daed），删掉源码目录让那两个包不进包索引；用 kenzok8 的
+    # luci-app-daede 一套面板就够，避免三个入口抢配置。
+    # 删源码后 package/feeds/luci/luci-app-dae{,d} 变成断链，由紧随的
+    # remove_feed_duplicates 末尾那句 find package/feeds -xtype l -delete 清掉。
+    rm -rf feeds/luci/applications/{luci-app-dae,luci-app-daed} \
+      && echo "removed feeds/luci/applications/luci-app-dae,luci-app-daed"
     remove_feed_duplicates package/daede
-    }
     ;;
   *)
     # none：不附加插件集时，kmod-tun、kmod-warp 没人用，从配置里删掉省内核体积
