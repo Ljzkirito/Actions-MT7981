@@ -54,12 +54,6 @@ UBUNTU_CODENAME="$VERSION_CODENAME"
 # include/prereq-build.mk 只要求 >= 8。这里跟随镜像默认钉 15；若某个 host 工具因
 # GCC 14+ 的 C23 默认（implicit-function-declaration 变 error）编不过，把
 # GCC_VERSION 退到 14 或 13 即可，其它地方不用动。
-#
-# 不需要 LLVM/Clang：本构建链路（arm64 musl 交叉工具链 + 6.12 内核）没有任何
-# 一步调用 clang；镜像本身也已预装 clang 20/21/22，真要编 BPF 目标
-# （clang -target bpf）直接可用，脚本里不装任何 llvm 包。
-# ADDITIONAL_PACKAGES=dae 档同理：dae/daed 要的那个带 BPF 后端的 clang 由
-# diy-part2.sh 下载 sbwml 的预编译 LLVM toolchain 提供，不在这里装 apt 包。
 # ---------------------------------------------------------------------------
 GCC_VERSION="15"
 
