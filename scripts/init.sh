@@ -55,8 +55,9 @@ UBUNTU_CODENAME="$VERSION_CODENAME"
 # 会把 24.10 的 host 工具（m4/bison/gmp/mpfr、elfutils、bc 等）大面积编译失败。
 #
 # 不需要 LLVM/Clang：本构建链路（arm64 musl 交叉工具链 + 6.6 内核）没有任何
-# 一步调用 clang；镜像本身也已预装 clang 16/17/18，真要编 BPF 目标
-# （clang -target bpf）直接可用，脚本里不装任何 llvm 包。
+# 一步调用 clang，脚本里不装任何 llvm 包。daede-kenzok8 / all-sbwml 档那几个
+# `clang -target bpf` 由工作流的 Install LLVM toolchain 步骤提供（sbwml/actions
+# @install-llvm 解到 /opt/clang），也不在这里装。
 # ---------------------------------------------------------------------------
 GCC_VERSION="13"
 

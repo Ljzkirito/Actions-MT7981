@@ -63,16 +63,17 @@
 | Checkout | 检出本仓库 | - |
 | Initialization environment | 先删掉 runner 上无关的预装 SDK（约 20 GB），再由 `scripts/init.sh` 装依赖：固定 `gcc-13`、74 个 apt 包，现场编译 `padjffs2` 与 `po2lmo`；仅支持 Ubuntu 24.04 (noble) | 15 min |
 | Setup Go toolchain | `actions/setup-go@v7`，`go-version: oldstable`；只取 `GOROOT` 供下一步使用（脚本不再装 Go） | - |
+| Configure golang-bootstrap | `scripts/golang.sh` 把 setup-go 的 `GOROOT` 写进 `configs/toolchain.config` 的 `CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT`，跳过 golang 包的五级自举 | - |
+| Install / Verify LLVM toolchain | 仅 `all-sbwml` / `daede-kenzok8` 档执行：`sbwml/actions@install-llvm` 把 clang 解到 `/opt/clang`，随后校验 `llc/opt/llvm-dis/llvm-strip` 与 `--target=bpfel` 可用；`CONFIG_BPF_TOOLCHAIN_HOST(_PATH)` 静态写在 `configs/toolchain.config` | - |
 | Install latest UPX | `crazy-max/ghaction-upx@v4`（latest），供上游 Makefile 里仍保留 `upx` 调用的包使用 | - |
 | Clone source code | 按 `REPO` 选仓库与配置，`git clone -b openwrt-24.10-6.6 --depth=1` 到 `/workdir/ImmortalWrt` 并软链回工作区 | - |
-| Configure golang-bootstrap | `scripts/golang.sh` 把 setup-go 的 `GOROOT` 写进配置的 `CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT`，跳过 golang 包的 bootstrap 下载/自举 | - |
 | Apply patches | 按文件名顺序对 `patch/<REPO>/*.patch` 执行 `patch -p1 --batch --forward`；目录不存在或没有 `.patch` 时打印提示并跳过（当前仓库未按源码仓库放补丁） | - |
 | Apply 512M RAM device patch | 仅 `MEMORY_512M=true` 时执行：应用 `patch/512m/0001-dts-memory-512m.patch`，并校验两个 DTS 的 512M 范围 | - |
 | Cache Toolchain | 仅 `Cache=true` 时执行 | - |
 | Load custom feeds (DIY_P1) | 仓库根有 `feeds.conf.default` 时先替换；再执行 `scripts/diy-part1.sh` | - |
 | Update feeds | `./scripts/feeds update -a` | - |
 | Install feeds | `./scripts/feeds install -a` | - |
-| Load custom configuration (DIY_P2) | `scripts/diy-part2.sh`：替换 SmartDNS、Argon 主题、Go/Rust 工具链，克隆所选插件集并追加配置片段 | - |
+| Load custom configuration (DIY_P2) | `scripts/diy-part2.sh`：替换 SmartDNS、Argon 主题、Go/Rust 工具链，克隆所选插件集；先追加各档共用的 `toolchain.config`，再追加所选片段 | - |
 | Configure firmware options | `scripts/configure-firmware.sh`：重写固件选项并替换 `config_generate` 中的 LAN IP/掩码 | - |
 | Download package | 把配置移成 `.config`，`make defconfig`，`make download -j8`，清理 `dl/` 中小于 1KB 的失败下载 | 90 min |
 | Compile the firmware | `make -j$(nproc)`，失败时回退 `make -j1 V=s` | 240 min |
@@ -119,7 +120,9 @@
 
 `mt7981-*.config` 是**差分式配置**（类似 `diffconfig.sh` 的输出），只记录与上游默认值的差异，最终由 `make defconfig` 补全。因此其中看不到 `dnsmasq`、`firewall` 等默认包属于正常现象。
 
-其余 `*.config` 是**配置片段**，由 `diy-part2.sh` 按 `ADDITIONAL_PACKAGES` 的选择顺序追加到主配置尾部；`none` 档不追加任何片段，并会从主配置里删掉 `kmod-tun`、`kmod-warp`。
+其余 `*.config` 是**配置片段**，由 `diy-part2.sh` 追加到主配置尾部，顺序即 `ADDITIONAL_CONFIGS` 里的顺序；`none` 档只追加 `toolchain.config`，并会从主配置里删掉 `kmod-tun`、`kmod-warp`。
+
+`toolchain.config` 比较特殊：`CONFIG_BPF_TOOLCHAIN_HOST(_PATH)` 是**静态**两行（前缀固定 `/opt/clang`，由工作流的 `sbwml/actions@install-llvm` 决定），`CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT` 由 `golang.sh` 在构建时追加（GOROOT 只有跑起来才知道），所以它排在 `ADDITIONAL_CONFIGS` 第一位、所有档位都带。
 
 ### 补丁说明
 
