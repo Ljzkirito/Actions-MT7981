@@ -1,0 +1,70 @@
+Subject: [PATCH] turboacc: remove dead Flow offloading UI and status code
+
+MT798x always uses MediaTek HNAT (kmod-ipt-offload is removed and the UI
+never exposes Flow offloading). Remove the leftover dead code:
+ - turboacc.js: hasFLOWOFFLOADING option, its description branch and the
+   fastpath_fo_hw flag;
+ - luci.turboacc: hasFLOWOFFLOADING feature flag and the xt_FLOWOFFLOAD
+   branch in getFastPathStat.
+
+---
+diff --git a/package/mtk/applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc.js b/package/mtk/applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc.js
+--- a/package/mtk/applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc.js
++++ b/package/mtk/applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc.js
+@@ -201,8 +201,6 @@
+ 		o = s.option(form.ListValue, 'fastpath', _('Fastpath engine'),
+ 			_('The offloading engine for routing/NAT.'));
+ 		o.value('disabled', _('Disable'));
+-		if (features.hasFLOWOFFLOADING)
+-			o.value('flow_offloading', _('Flow offloading'));
+ 		if (features.hasFASTCLASSIFIER)
+ 			o.value('fast_classifier', _('Fast classifier'));
+ 		if (features.hasSHORTCUTFECM)
+@@ -213,9 +211,7 @@
+ 		o.rmempty = false;
+ 		o.onchange = function(ev, section_id, value) {
+ 			var desc = ev.target.nextElementSibling;
+-			if (value === 'flow_offloading')
+-				desc.innerHTML = _('Software based offloading for routing/NAT.');
+-			else if (value === 'fast_classifier')
++			if (value === 'fast_classifier')
+ 				desc.innerHTML = _('Fast classifier connection manager for the shortcut forwarding engine.');
+ 			else if (value === 'shortcut_fe_cm')
+ 				desc.innerHTML = _('Simple connection manager for the shortcut forwarding engine.');
+@@ -225,12 +221,6 @@
+ 				desc.innerHTML = _('The offloading engine for routing/NAT.');
+ 		}
+ 
+-		o = s.option(form.Flag, 'fastpath_fo_hw', _('Hardware flow offloading'),
+-			_('Requires hardware NAT support. Implemented at least for mt7621.'));
+-		o.default = o.disabled;
+-		o.rmempty = false;
+-		o.depends('fastpath', 'flow_offloading');
+-
+ 		o = s.option(form.Flag, 'fastpath_fc_br', _('Bridge Acceleration'),
+ 			_('Enable bridge acceleration (may be functional conflict with bridge-mode VPN server).'));
+ 		o.default = o.disabled;
+diff --git a/package/mtk/applications/luci-app-turboacc-mtk/root/usr/libexec/rpcd/luci.turboacc b/package/mtk/applications/luci-app-turboacc-mtk/root/usr/libexec/rpcd/luci.turboacc
+--- a/package/mtk/applications/luci-app-turboacc-mtk/root/usr/libexec/rpcd/luci.turboacc
++++ b/package/mtk/applications/luci-app-turboacc-mtk/root/usr/libexec/rpcd/luci.turboacc
+@@ -129,8 +129,6 @@
+ 			local boardinfo = util.ubus("system", "board") or {}
+ 			local features  = {
+ 				hasIPV6           = fs.access("/proc/net/ipv6_route"),
+-				-- disable FLOWOFFLOADING for mt798x
+-				hasFLOWOFFLOADING = false,
+ 				hasFASTCLASSIFIER = fs.access("/lib/modules/" .. boardinfo.kernel .. "/fast-classifier.ko"),
+ 				hasSHORTCUTFECM   = fs.access("/lib/modules/" .. boardinfo.kernel .. "/shortcut-fe-cm.ko"),
+ 				hasMEDIATEKHNAT   = fs.access("/lib/modules/" .. boardinfo.kernel .. "/mtkhnat.ko"),
+@@ -144,10 +142,7 @@
+ 	getFastPathStat = {
+ 		call = function()
+ 			local fptype
+-			if fs.access("/sys/module/xt_FLOWOFFLOAD/refcnt") and
+-			(readfile("/sys/module/xt_FLOWOFFLOAD/refcnt") or "0") ~= "0" then
+-				fptype = "Flow offloading"
+-			elseif fs.stat("/sys/module/fast_classifier", "type") == "dir" then
++			if fs.stat("/sys/module/fast_classifier", "type") == "dir" then
+ 				fptype = "Fast classifier"
+ 			elseif fs.stat("/sys/module/shortcut_fe_cm", "type") == "dir" then
+ 				fptype = "Shortcut-FE CM"
