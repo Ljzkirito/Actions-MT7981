@@ -50,7 +50,7 @@
 | `MEMORY_SHRINK_AGGRESS` | `true` | `CONFIG_MTK_MEMORY_SHRINK_AGGRESS`，256M 内存设备建议开启 |
 | `ZRAM_SWAP` | `false` | 安装 `zram-swap`（自动带上 `kmod-zram`） |
 | `IPTV_PACKAGES` | `false` | 安装 `luci-app-msd_lite` + `luci-app-omcproxy` |
-| `MTKHQOS` | `false` | 安装 `luci-app-eqos-mtk` + `mtkhqos_util` |
+| `MTKHQOS` | `false` | 安装 `luci-app-eqos-mtk` + `mtkhqos_util`，并带上它实际需要的 `tc-tiny`、`kmod-ebtables-ipv6`、`ip6tables-nft`、`iptables-mod-ipopt` |
 | `Cache` | `false` | 使用 `HiGarfield/cachewrtbuild` 缓存 toolchain |
 
 > 表中 `MEMORY_SHRINK_AGGRESS`、`ZRAM_SWAP`、`IPTV_PACKAGES`、`MTKHQOS` 四个布尔参数**永远优先于** `configs/mt7981-*.config` 里的同名条目：`scripts/configure-firmware.sh` 会先删掉配置中的旧行再按参数重写。所以配置文件里写着 `zram-swap=y`，只要 `ZRAM_SWAP=false`，最终固件里就没有它。

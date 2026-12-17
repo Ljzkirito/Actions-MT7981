@@ -51,7 +51,11 @@ for cfg in \
   CONFIG_PACKAGE_luci-app-msd_lite \
   CONFIG_PACKAGE_luci-app-omcproxy \
   CONFIG_PACKAGE_mtkhqos_util \
-  CONFIG_PACKAGE_luci-app-eqos-mtk; do
+  CONFIG_PACKAGE_luci-app-eqos-mtk \
+  CONFIG_PACKAGE_tc-tiny \
+  CONFIG_PACKAGE_kmod-ebtables-ipv6 \
+  CONFIG_PACKAGE_ip6tables-nft \
+  CONFIG_PACKAGE_iptables-mod-ipopt; do
   sed -i "/$cfg/d" "$CONFIG_PATH"
 done
 
@@ -82,15 +86,31 @@ else
 fi
 
 # MTK HQoS（luci-app-eqos-mtk + mtkhqos_util）
+# eqos 的 Makefile 声明 +wget-ssl +tc +kmod-sched-core +kmod-ifb +ebtables-legacy(+utils)；
+# 虚拟包 tc 由 tc-tiny（默认变体，精简版 tc）和 tc-full 提供，这里显式钉住 tc-tiny。
+# eqos 实际还会调用 `iptables -j DSCP`（xt_DSCP 在 IPT_IPOPT 里）、
+# `ebtables -p ipv6 -j mark`（ebt_ip6 在 kmod-ebtables-ipv6）和 `ip6tables` 命令；
+# 24.10 的 iptables-mod-* 只 +libxtables +kmod-ipt-*，不再拉 iptables 二进制，
+# ip6tables-nft 也不在默认包里，所以 MTKHQOS=true 时一并写入 tc-tiny /
+# kmod-ebtables-ipv6 / ip6tables-nft / iptables-mod-ipopt，关闭时不留。
+# （ebtables-legacy 由 eqos 自动拉取；tc-mod-iptables 在 24.10 已无此包。）
 if [ "${MTKHQOS:-false}" = "true" ]; then
   echo "CONFIG_PACKAGE_luci-app-eqos-mtk=y" >> "$CONFIG_PATH"
   echo "CONFIG_PACKAGE_mtkhqos_util=y" >> "$CONFIG_PATH"
+  echo "CONFIG_PACKAGE_tc-tiny=y" >> "$CONFIG_PATH"
+  echo "CONFIG_PACKAGE_kmod-ebtables-ipv6=y" >> "$CONFIG_PATH"
+  echo "CONFIG_PACKAGE_ip6tables-nft=y" >> "$CONFIG_PATH"
+  echo "CONFIG_PACKAGE_iptables-mod-ipopt=y" >> "$CONFIG_PATH"
 else
   echo "# CONFIG_PACKAGE_luci-app-eqos-mtk is not set" >> "$CONFIG_PATH"
   echo "# CONFIG_PACKAGE_mtkhqos_util is not set" >> "$CONFIG_PATH"
+  echo "# CONFIG_PACKAGE_tc-tiny is not set" >> "$CONFIG_PATH"
+  echo "# CONFIG_PACKAGE_kmod-ebtables-ipv6 is not set" >> "$CONFIG_PATH"
+  echo "# CONFIG_PACKAGE_ip6tables-nft is not set" >> "$CONFIG_PATH"
+  echo "# CONFIG_PACKAGE_iptables-mod-ipopt is not set" >> "$CONFIG_PATH"
 fi
 
-grep -n -E "CONFIG_(MTK_MEMORY_SHRINK_AGGRESS|PACKAGE_kmod-zram|PACKAGE_zram-swap|PACKAGE_luci-app-msd_lite|PACKAGE_luci-app-omcproxy|PACKAGE_luci-app-eqos-mtk|PACKAGE_mtkhqos_util)" "$CONFIG_PATH" || true
+grep -n -E "CONFIG_(MTK_MEMORY_SHRINK_AGGRESS|PACKAGE_(kmod-zram|zram-swap|luci-app-msd_lite|luci-app-omcproxy|luci-app-eqos-mtk|mtkhqos_util|tc-tiny|kmod-ebtables-ipv6|ip6tables-nft|iptables-mod-ipopt))" "$CONFIG_PATH" || true
 
 # LAN IP：CIDR 形式（RFC 1918 私有地址 + 前缀），例如 192.168.6.1/24。
 DEFAULT_LAN_IP="192.168.6.1/24"
