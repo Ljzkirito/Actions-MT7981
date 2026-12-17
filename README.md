@@ -49,7 +49,7 @@
 | `MEMORY_SHRINK_AGGRESS` | `true` | `CONFIG_MTK_MEMORY_SHRINK_AGGRESS`，256M 内存设备建议开启 |
 | `ZRAM_SWAP` | `false` | 安装 `zram-swap`（自动带上 `kmod-zram`） |
 | `IPTV_PACKAGES` | `false` | 安装 `luci-app-msd_lite` + `luci-app-omcproxy` |
-| `MTKHQOS` | `false` | 安装 `luci-app-eqos-mtk` + `mtkhqos_util` |
+| `MTKHQOS` | `false` | 安装 `luci-app-eqos-mtk` + `mtkhqos_util`，并带上它实际需要的 `tc-tiny`、`ebtables`、`kmod-ebtables-ipv6`、`ip6tables`、`iptables-mod-ipopt` |
 | `Cache` | `false` | 使用 `HiGarfield/cachewrtbuild` 缓存 toolchain |
 
 两点容易被忽略的行为：
