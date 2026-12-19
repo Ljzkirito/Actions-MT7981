@@ -221,6 +221,7 @@ GOLANG_BOOTSTRAP_ROOT="$(go env GOROOT)" bash scripts/golang.sh configs/mt7981-Y
 
 - [P3TERX/Actions-OpenWrt](https://github.com/P3TERX/Actions-OpenWrt) 与[中文教程](https://p3terx.com/archives/build-openwrt-with-github-actions.html)
 - [hanwckf/immortalwrt-mt798x](https://github.com/hanwckf/immortalwrt-mt798x)、[Yuzhii0718/immortalwrt-mt798x-hanwckf](https://github.com/Yuzhii0718/immortalwrt-mt798x-hanwckf)
+- [kenzok8/small](https://github.com/kenzok8/small)（附加插件集 / 代理插件仓库，`all-small` 档）
 - [sbwml/luci-app-mosdns](https://github.com/sbwml/luci-app-mosdns)（MosDNS 包源）
 - [sbwml/packages_lang_golang](https://github.com/sbwml/packages_lang_golang)、[sbwml/packages_lang_rust](https://github.com/sbwml/packages_lang_rust)
 - [jerrykuku/luci-theme-argon](https://github.com/jerrykuku/luci-theme-argon)

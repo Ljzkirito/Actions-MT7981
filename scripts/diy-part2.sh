@@ -20,7 +20,7 @@
 # ---------------------------------------------------------------------------
 # 上游仓库地址（换镜像或换分支改这里）
 # ---------------------------------------------------------------------------
-SBWML_REPO="https://github.com/sbwml/openwrt_helloworld"
+SMALL_REPO="https://github.com/kenzok8/small"
 SSRP_REPO="https://github.com/fw876/helloworld"
 PW1_REPO="https://github.com/Openwrt-Passwall/openwrt-passwall"
 PW2_REPO="https://github.com/Openwrt-Passwall/openwrt-passwall2"
@@ -158,8 +158,9 @@ case "$ADDITIONAL_PACKAGES" in
     git clone --depth=1 -b dev "$SSRP_REPO" package/helloworld
     # 这个子包依赖 firewall4，21.02 里没有该包，直接删掉（配置里对应的选项也已关闭）
     rm -rf package/helloworld/shadowsocks-libev && echo "removed package/helloworld/shadowsocks-libev"
-    # 需要 Rust/Go 交叉编译的核心换成预编译版，CI 上就不必再编 Rust
-    replace_from_repo "$SBWML_REPO" package/helloworld v2ray-geodata kcptun shadowsocks-rust shadow-tls tuic-client naiveproxy
+    # 需要 Rust/Go 交叉编译的核心换成 small 仓库的预编译版，CI 上就不必再编 Rust/Go
+    # （small 仓库没有 kcptun，不再覆盖；保留 feeds/packages 自带的 kcptun 20210922）
+    replace_from_repo "$SMALL_REPO" package/helloworld v2ray-geodata shadowsocks-rust shadow-tls tuic-client naiveproxy
     # 这两个核心的 Makefile 里带 upx 压缩，去掉后既省一次宿主工具构建，也免了运行时解压
     remove_upx_calls package/helloworld/mihomo package/helloworld/xray-core
     git clone --depth=1 -b openwrt-21.02 "$MosDNS_REPO" package/mosdns
@@ -176,7 +177,7 @@ case "$ADDITIONAL_PACKAGES" in
     rm -rf package/passwall-packages/smartdns && echo "Removed passwall-packages/smartdns"
     # 两个面板在 feeds 里也各有一份同名包，先删掉，只保留刚克隆进来的
     rm -rf feeds/luci/applications/{luci-app-passwall,luci-app-passwall2}
-    replace_from_repo "$SBWML_REPO" package/passwall-packages shadowsocks-rust shadow-tls shadowsocksr-libev
+    replace_from_repo "$SMALL_REPO" package/passwall-packages shadowsocks-rust shadow-tls shadowsocksr-libev
     # 21.02 里没有 libopenssl-legacy 这个包，留着这个依赖会在依赖检查阶段报错
     sed -i 's/ +libopenssl-legacy//g' package/passwall-packages/shadowsocksr-libev/Makefile
     remove_feed_duplicates package/passwall-packages
@@ -188,28 +189,27 @@ case "$ADDITIONAL_PACKAGES" in
     # 与上一档同样的处理：去掉重名包与 21.02 里不存在的依赖
     rm -rf package/passwall-packages/smartdns && echo "Removed passwall-packages/smartdns"
     rm -rf feeds/luci/applications/{luci-app-passwall,luci-app-passwall2}
-    replace_from_repo "$SBWML_REPO" package/passwall-packages shadowsocks-rust shadow-tls shadowsocksr-libev
+    replace_from_repo "$SMALL_REPO" package/passwall-packages shadowsocks-rust shadow-tls shadowsocksr-libev
     sed -i 's/ +libopenssl-legacy//g' package/passwall-packages/shadowsocksr-libev/Makefile
     remove_feed_duplicates package/passwall-packages
     ;;
-  all-sbwml)
+  all-small)
     # 一次装齐：四份片段按顺序追加，后追加的同名项覆盖先追加的
-    ADDITIONAL_CONFIGS+=(helloworld.config passwall.config passwall2.config extra-sbwml.config)
-    git clone --depth=1 "$SBWML_REPO" package/helloworld
+    ADDITIONAL_CONFIGS+=(helloworld.config passwall.config passwall2.config extra-small.config)
+    git clone --depth=1 "$SMALL_REPO" package/small
+    # small 仓库自带 mosdns / luci-app-mosdns / geo2txt，统一使用 MosDNS_REPO openwrt-21.02分支
+    rm -rf package/small/{geo2txt,luci-app-mosdns,mosdns}
     git clone --depth=1 -b openwrt-21.02 "$MosDNS_REPO" package/mosdns
     remove_feed_duplicates package/mosdns
-    # 全量仓库里与本地已有包重名的目录先摘出去：smartdns 使用自维护仓库的 prebuilt 分支
-    # 其余目录依赖 21.02 没有的 firewall4。
-    # 如果要使用mihomo-alpha，请rm -rf package/helloworld/mihomo-meta
-    rm -rf package/helloworld/{smartdns,dae,luci-app-dae,daed,luci-app-daed,luci-app-homeproxy,momo,luci-app-momo,nikki,luci-app-nikki,shadowsocks-libev}
-    sed -i 's/ +libopenssl-legacy//g' package/helloworld/shadowsocksr-libev/Makefile
-    remove_feed_duplicates package/helloworld
+    # 以下包依赖 21.02 没有的 firewall4 / nftables 内核模块或 bpf-headers：
+    # dae/daed 系（含合并面板 luci-app-daede）、honk 系、clashoo、momo、nikki、homeproxy、fchomo
+    rm -rf package/small/{dae,daed,luci-app-daede,honk,luci-app-honk,clashoo,luci-app-clashoo,momo,luci-app-momo,nikki,luci-app-nikki,luci-app-homeproxy,luci-app-fchomo}
+    # 21.02 里没有 libopenssl-legacy 这个包
+    sed -i 's/ +libopenssl-legacy//g' package/small/shadowsocksr-libev/Makefile
+    remove_feed_duplicates package/small
     ;;
   *)
-    # none：不附加插件集时，kmod-tun、kmod-warp 没人用，从配置里删掉省内核体积
-    sed -i "/CONFIG_PACKAGE_kmod-tun/d" "$CONFIG_PATH"
-    sed -i "/CONFIG_PACKAGE_kmod-warp/d" "$CONFIG_PATH"
-    echo "Additional packages: none, removed kmod-tun and kmod-warp in $CONFIG_PATH"
+    echo "Additional packages: none"
     ;;
 esac
 
