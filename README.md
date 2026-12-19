@@ -12,7 +12,7 @@
 
 - **单一上游**：固定跟随 `chasey-dev/immortalwrt-mt798x-rebase` 的 `25.12` 分支。
 - **双设备单次构建**：一次构建产出 360 T7（全盘 UBI / 108M）与 WR30U（ubootmod / mtkuboot）共四个 sysupgrade 固件。
-- **可配固件选项**：LAN IP/掩码、512M 内存设备 DTS 补丁、256M 内存压缩、zram-swap、IPTV（msd_lite + omcproxy）、MTK HQoS。
+- **可配固件选项**：LAN IP/掩码、512M 内存设备 DTS 补丁、256M 内存压缩、zram-swap、IPTV（msd_lite + omcproxy）、MTK EQoS。
 - **默认基础包**：SmartDNS（`smartdns-lite` + WebUI）、Argon 主题、UPnP、WOL、定时重启、MTK Wi-Fi 配置页。
 - **构建加速**：可选 `cachewrtbuild` 缓存 toolchain；关掉 `golang-bootstrap`，直接用 runner 上的 Go 编 `golang1.27`，省掉五级自举。
 - **自动发布**：Release 标签为时间戳，附带构建信息与 `build.config`；自动清理旧 Release 与旧 workflow 运行记录。
@@ -157,7 +157,7 @@
 | `MEMORY_SHRINK_AGGRESS` | `true` | `CONFIG_MTK_MEMORY_SHRINK_AGGRESS`，256M 内存设备建议开启 |
 | `ZRAM_SWAP` | `false` | 安装 `zram-swap`（自动带上 `kmod-zram`） |
 | `IPTV_PACKAGES` | `false` | 安装 `luci-app-msd_lite` + `luci-app-omcproxy` |
-| `MTKHQOS` | `false` | 安装 `luci-app-eqos-mtk` + `mtkhqos_util`，并带上它实际需要的 `tc-tiny` |
+| `MTKEQOS` | `false` | 安装 `luci-app-eqos-mtk`，并带上它实际需要的 `tc-tiny` |
 | `Cache` | `false` | 使用 `HiGarfield/cachewrtbuild` 缓存 toolchain |
 
 ## 构建流程
