@@ -12,7 +12,7 @@
 
 - **双源码可选**：`padavanonly` 原版或 `Yuzhii0718` 分支（两者分支都是 `openwrt-24.10-6.6`）。
 - **双设备单次构建**：同时生成 360 T7 与 WR30U 的 sysupgrade 固件。
-- **可配固件选项**：LAN IP/掩码、512M 内存设备 DTS 补丁、256M 内存压缩、zram-swap、IPTV（msd_lite + omcproxy）、MTK HQoS。
+- **可配固件选项**：LAN IP/掩码、512M 内存设备 DTS 补丁、256M 内存压缩、zram-swap、IPTV（msd_lite + omcproxy）、MTK EQoS。
 - **默认基础包**：SmartDNS（预编译 `smartdns-lite` + WebUI）、Argon 主题、UPnP、WOL、定时重启、MTK Wi-Fi 配置页。
 - **构建加速**：可选 `cachewrtbuild` 缓存 toolchain；Go 直接复用 runner 的工具链作为 bootstrap，跳过 golang 包的自举编译。
 - **自动发布**：Release 标签为时间戳，附带构建信息与 `build.config`；自动清理旧 Release 与旧 workflow 运行记录。
@@ -50,10 +50,10 @@
 | `MEMORY_SHRINK_AGGRESS` | `true` | `CONFIG_MTK_MEMORY_SHRINK_AGGRESS`，256M 内存设备建议开启 |
 | `ZRAM_SWAP` | `false` | 安装 `zram-swap`（自动带上 `kmod-zram`） |
 | `IPTV_PACKAGES` | `false` | 安装 `luci-app-msd_lite` + `luci-app-omcproxy` |
-| `MTKHQOS` | `false` | 安装 `luci-app-eqos-mtk` + `mtkhqos_util`，并带上它实际需要的 `tc-tiny`、`kmod-ebtables-ipv6`、`ip6tables-nft`、`iptables-mod-ipopt` |
+| `MTKEQOS` | `false` | 安装 `luci-app-eqos-mtk`，并带上它实际需要的 `tc-tiny`、`kmod-ebtables-ipv6`、`ip6tables-nft`、`iptables-mod-ipopt` |
 | `Cache` | `false` | 使用 `HiGarfield/cachewrtbuild` 缓存 toolchain |
 
-> 表中 `MEMORY_SHRINK_AGGRESS`、`ZRAM_SWAP`、`IPTV_PACKAGES`、`MTKHQOS` 四个布尔参数**永远优先于** `configs/mt7981-*.config` 里的同名条目：`scripts/configure-firmware.sh` 会先删掉配置中的旧行再按参数重写。所以配置文件里写着 `zram-swap=y`，只要 `ZRAM_SWAP=false`，最终固件里就没有它。
+> 表中 `MEMORY_SHRINK_AGGRESS`、`ZRAM_SWAP`、`IPTV_PACKAGES`、`MTKEQOS` 四个布尔参数**永远优先于** `configs/mt7981-*.config` 里的同名条目：`scripts/configure-firmware.sh` 会先删掉配置中的旧行再按参数重写。所以配置文件里写着 `zram-swap=y`，只要 `ZRAM_SWAP=false`，最终固件里就没有它。
 
 ## 构建流程
 
