@@ -20,12 +20,12 @@
 # ---------------------------------------------------------------------------
 # 上游仓库地址（换镜像或换分支改这里）
 # ---------------------------------------------------------------------------
-SMALL_REPO="https://github.com/kenzok8/small"
 SSRP_REPO="https://github.com/fw876/helloworld"
 PW1_REPO="https://github.com/Openwrt-Passwall/openwrt-passwall"
 PW2_REPO="https://github.com/Openwrt-Passwall/openwrt-passwall2"
 PWP_REPO="https://github.com/Openwrt-Passwall/openwrt-passwall-packages"
 MosDNS_REPO="https://github.com/sbwml/luci-app-mosdns"
+SMALL_REPO="https://github.com/kenzok8/small"
 
 # ---------------------------------------------------------------------------
 # 删掉 feeds 中与本地克隆重复的包
