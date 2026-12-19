@@ -169,7 +169,7 @@
 | Initialization environment | 先删掉 runner 上无关的预装 SDK（约 20 GB），再由 `scripts/init.sh` 装依赖：固定 `gcc-15`、现场编译 `padjffs2` 与 `po2lmo`（不装 llvm；dae/daed 要的 clang 由后面的 Install LLVM toolchain 步骤提供）；仅支持 Ubuntu 26.04 (resolute) | 15 min |
 | Setup Go toolchain | `actions/setup-go@v7`，`go-version: oldstable`；只取 `GOROOT` 供下一步使用（脚本不再装 Go） | - |
 | Configure golang-bootstrap | `scripts/golang.sh` 把 `CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT` 与 `CONFIG_GOLANG_BUILD_BOOTSTRAP=n` 写进 `configs/toolchain.config`，跳过 `golang-bootstrap` 的五级自举 | - |
-| Install LLVM toolchain / Verify | 仅 `all-sbwml` / `daede-kenzok8` 档执行：`sbwml/actions@install-llvm` 把 clang 解到 `/opt/clang`（跟随上游分支，版本随上游变），随后一步校验 `llc/opt/llvm-dis/llvm-strip` 与 `--target=bpfel` 可用；`CONFIG_BPF_TOOLCHAIN_HOST(_PATH)` 静态写在 `configs/toolchain.config` | - |
+| Install LLVM toolchain / Verify | 仅 `all-small` / `daede-kenzok8` 档执行：`sbwml/actions@install-llvm` 把 clang 解到 `/opt/clang`（跟随上游分支，版本随上游变），随后一步校验 `llc/opt/llvm-dis/llvm-strip` 与 `--target=bpfel` 可用；`CONFIG_BPF_TOOLCHAIN_HOST(_PATH)` 静态写在 `configs/toolchain.config` | - |
 | Install latest UPX | `crazy-max/ghaction-upx@v4`（latest），供上游 Makefile 里仍保留 `upx` 调用的包使用 | - |
 | Clone source code | `git clone -b 25.12 --depth=1` 到 `/workdir/ImmortalWrt` 并软链回工作区 | - |
 | Apply patches | 按文件名顺序对 `patch/mt7981/*.patch` 执行 `patch -p1 --batch --forward`；目录不存在或没有 `.patch` 时打印提示并跳过（当前仓库未放置） | - |
@@ -306,6 +306,7 @@ Go 由 `actions/setup-go` 提供（`go-version: oldstable`），不走 apt；run
 
 - [P3TERX/Actions-OpenWrt](https://github.com/P3TERX/Actions-OpenWrt) 与[中文教程](https://p3terx.com/archives/build-openwrt-with-github-actions.html)
 - [chasey-dev/immortalwrt-mt798x-rebase](https://github.com/chasey-dev/immortalwrt-mt798x-rebase)（继承 [padavanonly/immortalwrt-mt798x-6.6](https://github.com/padavanonly/immortalwrt-mt798x-6.6) 的 MTK 支持）
+- [kenzok8/small](https://github.com/kenzok8/small)（附加插件集 / 代理插件仓库，`all-small` 档）
 - [jerrykuku/luci-theme-argon](https://github.com/jerrykuku/luci-theme-argon)、[Ljzkirito/smartdns-openwrt](https://github.com/Ljzkirito/smartdns-openwrt)（`lite` 分支，预编译包取自 PikuZheng 的 `with_ui` 发行版）
 - [HiGarfield/cachewrtbuild](https://github.com/HiGarfield/cachewrtbuild)、[ophub/delete-releases-workflows](https://github.com/ophub/delete-releases-workflows)
 - [softprops/action-gh-release](https://github.com/softprops/action-gh-release)、[actions/upload-artifact](https://github.com/actions/upload-artifact)
