@@ -47,8 +47,8 @@ on:
         description: '安装 IPTV 包（luci-app-msd_lite 与 luci-app-omcproxy）'
         default: false
         type: boolean
-      MTKHQOS:
-        description: '安装 MTK HQoS（luci-app-eqos-mtk 与 mtkhqos_util）'
+      MTKEQOS:
+        description: '安装 MTK EQoS（luci-app-eqos-mtk）'
         default: false
         type: boolean
       Cache:
@@ -222,7 +222,7 @@ jobs:
         MEMORY_SHRINK_AGGRESS: ${{ github.event.inputs.MEMORY_SHRINK_AGGRESS }}
         ZRAM_SWAP: ${{ github.event.inputs.ZRAM_SWAP }}
         IPTV_PACKAGES: ${{ github.event.inputs.IPTV_PACKAGES }}
-        MTKHQOS: ${{ github.event.inputs.MTKHQOS }}
+        MTKEQOS: ${{ github.event.inputs.MTKEQOS }}
       run: |
         chmod +x "$GITHUB_WORKSPACE/scripts/configure-firmware.sh"
         "$GITHUB_WORKSPACE/scripts/configure-firmware.sh"
@@ -312,7 +312,7 @@ jobs:
         - MEMORY_SHRINK_AGGRESS: ${{ github.event.inputs.MEMORY_SHRINK_AGGRESS }}
         - ZRAM_SWAP: ${{ github.event.inputs.ZRAM_SWAP }}
         - IPTV_PACKAGES: ${{ github.event.inputs.IPTV_PACKAGES }}
-        - MTKHQOS: ${{ github.event.inputs.MTKHQOS }}
+        - MTKEQOS: ${{ github.event.inputs.MTKEQOS }}
 
         ### 适配的 BL2 + U-Boot
         - stock/custom partition layout, enable MTK-NMBM：

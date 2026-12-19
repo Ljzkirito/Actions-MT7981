@@ -12,7 +12,7 @@
 
 - **双源码可选**：`hanwckf` 原版或 `Yuzhii0718` 分支（后者已在源码里合入若干 iwinfo/mt_wifi 修复，默认）。
 - **双设备单次构建**：同时生成 360 T7 与 WR30U 的 sysupgrade 固件（`CONFIG_TARGET_MULTI_PROFILE`）。
-- **可配固件选项**：LAN IP/掩码、256M 内存压缩、zram-swap、IPTV（msd_lite + omcproxy）、MTK HQoS。
+- **可配固件选项**：LAN IP/掩码、256M 内存压缩、zram-swap、IPTV（msd_lite + omcproxy）、MTK EQoS。
 - **默认基础包**：SmartDNS（`luci-app-smartdns-lite` + 预编译 smartdns）、Argon 主题、UPnP、WOL、定时重启、`mtwifi-cfg`、`turboacc-mtk`。
 - **IPv6 精简**：用 `odhcp6c` + `odhcpd-ipv6only` 取代 `ipv6helper`，LAN 只做 RA + SLAAC，不开 DHCPv6。
 - **MTK 加速**：HNAT / WARP v2 编入内核，turboacc 的 flow offloading 默认关闭（`NO_FASTPATH`）。
@@ -49,13 +49,13 @@
 | `MEMORY_SHRINK_AGGRESS` | `true` | `CONFIG_MTK_MEMORY_SHRINK_AGGRESS`，256M 内存设备建议开启 |
 | `ZRAM_SWAP` | `false` | 安装 `zram-swap`（自动带上 `kmod-zram`） |
 | `IPTV_PACKAGES` | `false` | 安装 `luci-app-msd_lite` + `luci-app-omcproxy` |
-| `MTKHQOS` | `false` | 安装 `luci-app-eqos-mtk` + `mtkhqos_util`，并带上它实际需要的 `tc-tiny`、`ebtables`、`kmod-ebtables-ipv6`、`ip6tables`、`iptables-mod-ipopt` |
+| `MTKEQOS` | `false` | 安装 `luci-app-eqos-mtk`，并带上它实际需要的 `tc-tiny`、`ebtables`、`kmod-ebtables-ipv6`、`ip6tables`、`iptables-mod-ipopt` |
 | `Cache` | `false` | 使用 `HiGarfield/cachewrtbuild` 缓存 toolchain |
 
 两点容易被忽略的行为：
 
 - `ADDITIONAL_PACKAGES=none` 时，`scripts/diy-part2.sh` 会从配置里删掉 `CONFIG_PACKAGE_kmod-tun`、`CONFIG_PACKAGE_kmod-warp`（不附加插件集就没人用它们，能省一点内核体积）。
-- `LanIP`、`MEMORY_SHRINK_AGGRESS`、`ZRAM_SWAP`、`IPTV_PACKAGES`、`MTKHQOS` 这五项**永远优先于** `configs/mt7981-*.config` 里的同名条目：`scripts/configure-firmware.sh` 会先删掉配置中的旧行再按参数重写。所以配置文件里写着 `zram-swap=y`，只要 `ZRAM_SWAP=false`，最终固件里就没有它。
+- `LanIP`、`MEMORY_SHRINK_AGGRESS`、`ZRAM_SWAP`、`IPTV_PACKAGES`、`MTKEQOS` 这五项**永远优先于** `configs/mt7981-*.config` 里的同名条目：`scripts/configure-firmware.sh` 会先删掉配置中的旧行再按参数重写。所以配置文件里写着 `zram-swap=y`，只要 `ZRAM_SWAP=false`，最终固件里就没有它。
 
 ## 构建环境
 
