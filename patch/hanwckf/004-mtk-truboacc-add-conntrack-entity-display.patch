@@ -1,0 +1,88 @@
+From 250eb8cb3cf8521b59c1a659f3d0569a7f4ef452 Mon Sep 17 00:00:00 2001
+From: liujia <979526472@qq.com>
+Date: Sat, 28 Feb 2026 14:02:20 +0800
+Subject: [PATCH] mtk-truboacc: add conntrack entity display.
+
+---
+ .../luci-static/resources/view/turboacc.js    | 16 ++++++++++++++-
+ .../po/zh_Hans/turboacc.po                    |  3 +++
+ .../root/usr/libexec/rpcd/luci.turboacc       | 20 +++++++++++++++++++
+ 3 files changed, 38 insertions(+), 1 deletion(-)
+
+diff --git a/package/mtk/applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc.js b/package/mtk/applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc.js
+index b2276a9ff41..c08cbc6730d 100644
+--- a/package/mtk/applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc.js
++++ b/package/mtk/applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc.js
+@@ -138,8 +138,15 @@ return view.extend({
+ 							ppe_bar.innerHTML = E('td', {},
+ 							progressbar(res[0][`BIND_PPE${i}`], res[0][`ALL_PPE${i}`])).innerHTML;
+ 						}
++						/* add Conntrack Entity */
++						var conntrack_bar = document.getElementById('Conntrack_entry');
++						if (conntrack_bar) {
++							conntrack_bar.innerHTML = E('td', {},
++								progressbar(parseInt(res[0].Conntrack_Count), parseInt(res[0].Conntrack_Max))
++							).innerHTML;
++						}
+ 					});
+-				}, 3);
++				}, 2);
+ 
+ 				var ppe_num = parseInt(ppe_stats.PPE_NUM);
+ 
+@@ -150,6 +157,13 @@ return view.extend({
+ 						progressbar(ppe_stats[`BIND_PPE${i}`], ppe_stats[`ALL_PPE${i}`]))
+ 					]));
+ 				}
++				/* add Conntrack Entity */
++				acc_status.appendChild(E('tr', {}, [
++					E('td', { 'width': '33%' }, `Conntrack ` + _('Conntrack Entrys')),
++					E('td', { 'id': `Conntrack_entry` },
++					  progressbar(parseInt(ppe_stats.Conntrack_Count), parseInt(ppe_stats.Conntrack_Max))
++					)
++				]));
+ 			}
+ 
+ 			return E('fieldset', { 'class': 'cbi-section' }, [
+diff --git a/package/mtk/applications/luci-app-turboacc-mtk/po/zh_Hans/turboacc.po b/package/mtk/applications/luci-app-turboacc-mtk/po/zh_Hans/turboacc.po
+index b593c2fa11e..b411d40bde6 100644
+--- a/package/mtk/applications/luci-app-turboacc-mtk/po/zh_Hans/turboacc.po
++++ b/package/mtk/applications/luci-app-turboacc-mtk/po/zh_Hans/turboacc.po
+@@ -197,3 +197,6 @@ msgstr "HNAT PPE数量"
+ 
+ msgid "Bind Entries"
+ msgstr "已绑定连接数"
++
++msgid "Conntrack Entrys"
++msgstr "活动连接"
+diff --git a/package/mtk/applications/luci-app-turboacc-mtk/root/usr/libexec/rpcd/luci.turboacc b/package/mtk/applications/luci-app-turboacc-mtk/root/usr/libexec/rpcd/luci.turboacc
+index cdc34117a33..3dc54996b6f 100755
+--- a/package/mtk/applications/luci-app-turboacc-mtk/root/usr/libexec/rpcd/luci.turboacc
++++ b/package/mtk/applications/luci-app-turboacc-mtk/root/usr/libexec/rpcd/luci.turboacc
+@@ -88,6 +88,26 @@ local methods = {
+ 				fd:close()
+ 			end
+ 
++			-- add: read the total number of current contrack.
++            local conntrack_count_path = "/proc/sys/net/netfilter/nf_conntrack_count"
++            local fd_conntrack_count = io.open(conntrack_count_path, 'r')
++            if fd_conntrack_count then
++                ppe_stat['Conntrack_Count'] = fd_conntrack_count:read("*l")
++                fd_conntrack_count:close()
++			else
++				ppe_stat['Conntrack_Count'] = '0'
++            end
++
++            -- add: read the max number of current contrack.
++            local conntrack_max_path = "/proc/sys/net/netfilter/nf_conntrack_max"
++            local fd_conntrack_max = io.open(conntrack_max_path, 'r')
++            if fd_conntrack_max then
++                ppe_stat['Conntrack_Max'] = fd_conntrack_max:read("*l") -- read line 1
++                fd_conntrack_max:close()
++            else
++                ppe_stat['Conntrack_Max'] = '65536' -- default value.
++            end
++
+ 			print(json.stringify(ppe_stat))
+ 		end
+ 	}

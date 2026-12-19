@@ -9,9 +9,10 @@ never exposes Flow offloading). Remove the leftover dead code:
 
 ---
 diff --git a/package/mtk/applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc.js b/package/mtk/applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc.js
+index 26595d0..9b9f23a 100644
 --- a/package/mtk/applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc.js
 +++ b/package/mtk/applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc.js
-@@ -201,8 +201,6 @@
+@@ -209,8 +209,6 @@ return view.extend({
  		o = s.option(form.ListValue, 'fastpath', _('Fastpath engine'),
  			_('The offloading engine for routing/NAT.'));
  		o.value('disabled', _('Disable'));
@@ -20,7 +21,7 @@ diff --git a/package/mtk/applications/luci-app-turboacc-mtk/htdocs/luci-static/r
  		if (features.hasFASTCLASSIFIER)
  			o.value('fast_classifier', _('Fast classifier'));
  		if (features.hasSHORTCUTFECM)
-@@ -213,9 +211,7 @@
+@@ -221,9 +219,7 @@ return view.extend({
  		o.rmempty = false;
  		o.onchange = function(ev, section_id, value) {
  			var desc = ev.target.nextElementSibling;
@@ -31,7 +32,7 @@ diff --git a/package/mtk/applications/luci-app-turboacc-mtk/htdocs/luci-static/r
  				desc.innerHTML = _('Fast classifier connection manager for the shortcut forwarding engine.');
  			else if (value === 'shortcut_fe_cm')
  				desc.innerHTML = _('Simple connection manager for the shortcut forwarding engine.');
-@@ -225,12 +221,6 @@
+@@ -233,12 +229,6 @@ return view.extend({
  				desc.innerHTML = _('The offloading engine for routing/NAT.');
  		}
  
@@ -45,9 +46,10 @@ diff --git a/package/mtk/applications/luci-app-turboacc-mtk/htdocs/luci-static/r
  			_('Enable bridge acceleration (may be functional conflict with bridge-mode VPN server).'));
  		o.default = o.disabled;
 diff --git a/package/mtk/applications/luci-app-turboacc-mtk/root/usr/libexec/rpcd/luci.turboacc b/package/mtk/applications/luci-app-turboacc-mtk/root/usr/libexec/rpcd/luci.turboacc
+index 1d4d139..f54f359 100644
 --- a/package/mtk/applications/luci-app-turboacc-mtk/root/usr/libexec/rpcd/luci.turboacc
 +++ b/package/mtk/applications/luci-app-turboacc-mtk/root/usr/libexec/rpcd/luci.turboacc
-@@ -129,8 +129,6 @@
+@@ -147,8 +147,6 @@ local methods = {
  			local boardinfo = util.ubus("system", "board") or {}
  			local features  = {
  				hasIPV6           = fs.access("/proc/net/ipv6_route"),
@@ -56,7 +58,7 @@ diff --git a/package/mtk/applications/luci-app-turboacc-mtk/root/usr/libexec/rpc
  				hasFASTCLASSIFIER = fs.access("/lib/modules/" .. boardinfo.kernel .. "/fast-classifier.ko"),
  				hasSHORTCUTFECM   = fs.access("/lib/modules/" .. boardinfo.kernel .. "/shortcut-fe-cm.ko"),
  				hasMEDIATEKHNAT   = fs.access("/lib/modules/" .. boardinfo.kernel .. "/mtkhnat.ko"),
-@@ -144,10 +142,7 @@
+@@ -162,10 +160,7 @@ local methods = {
  	getFastPathStat = {
  		call = function()
  			local fptype

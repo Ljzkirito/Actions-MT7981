@@ -142,17 +142,20 @@ runner 固定 `ubuntu-24.04`（AMD64），各工具来源如下：
 
 ### 补丁说明
 
+按文件名顺序应用，`999-*` 固定最后执行（它会删掉前面补丁所在文件的上下文，必须放在最后才能无偏移应用）。
+
 | 目录 | 补丁 | 作用 |
 | --- | --- | --- |
-| `Yuzhii0718` | `001` | iwinfo mtk：修复 UCI 字符串 use-after-free（`mtk_dev2phy()` 返回的指针已被 `iwinfo_uci_free()` 释放；`band` 选项改为释放前比较） |
-| | `002` | iwinfo mtk：扫描时把实际分配长度而不是 `sizeof(指针)` 传给 ioctl；SSID 长度钳制到 `0..IWINFO_ESSID_MAX_SIZE` 并补 NUL |
-| | `003` | mt_wifi：驱动 7.6.7.3 会因 Supported Channels IE 超过 64 字节而拒绝整个关联（Intel AX210 会发 74 字节）→ 改为只拒绝奇数长度并截断 |
+| `Yuzhii0718` | `006` | luci-app-turboacc-mtk：修复 CPU 使用率显示（后端首次采样无基线时短间隔重采样、缓存容错；前端在轮询回调里刷新 CPU 行）。Yuzhii0718 上游已包含 conntrack / CPU 两个功能提交（对应 `hanwckf/004`、`005`），所以目录里没有这两条 |
+| | `999` | luci-app-turboacc-mtk：移除 MT798x 用不到的 Flow offloading 死代码（`hasFLOWOFFLOADING`、`fastpath_fo_hw` 等）。**必须最后应用** |
 | `hanwckf` | `001` | autocore：给 `luci-mod-status-autocore` 的 ACL 补上 switch 端口状态等 ubus 权限 |
 | | `002` | autocore：issue #353，GSW 交换机改用 `swconfig` 逐口读取真实流量 |
-| | `003` | mt_wifi rrm：`snprintf("%s")` 读越界（驱动传入的 SSID 无 `'\0'`），`patches-7661` 与 `patches-7673` 各一份 |
-| | `004` | 把 `mt7981-360-t7(-108M)` 改名为 `qihoo-360-t7(-108M)`，厂商改为 Qihoo。**只有 hanwckf 需要**：Yuzhii0718 上游已自行改名，所以它的目录里没有这条 |
+| | `003` | 把 `mt7981-360-t7(-108M)` 改名为 `qihoo-360-t7(-108M)`，厂商改为 Qihoo。**只有 hanwckf 需要**：Yuzhii0718 上游已自行改名，所以它的目录里没有这条 |
+| | `004` | luci-app-turboacc-mtk：移植上游 `250eb8cb`，加速状态页增加活动连接（conntrack）显示 |
+| | `005` | luci-app-turboacc-mtk：移植上游 `38406e08`，加速状态页增加 CPU 使用率显示 |
+| | `006` | luci-app-turboacc-mtk：修复 CPU 使用率显示（内容同 `Yuzhii0718/006`，在 `005` 之后应用） |
+| | `999` | luci-app-turboacc-mtk：移除 Flow offloading 死代码（内容同 `Yuzhii0718/999`）。**必须最后应用** |
 | `delete` | `000` | PPP 拆除时轮询等待 `wan_6` 消失（已撤下） |
-| | `003` | 修复 RRM `snprintf` 读越界（已撤下）。它与 `hanwckf/003` 改的是同一个 `patches-7673/022-*`，同时应用会冲突 |
 
 ## 自定义指南
 
