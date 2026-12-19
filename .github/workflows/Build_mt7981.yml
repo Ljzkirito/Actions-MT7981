@@ -30,8 +30,8 @@ on:
           - 'passwall'
           - 'passwall2'
           - 'nikki'
-          - 'all-sbwml'
           - 'daede-kenzok8'
+          - 'all-small'
         type: choice
       LanIP:
         description: 'LAN 地址（CIDR，例如 192.168.6.1/24；非法输入回退为下面的默认值）'
@@ -140,14 +140,14 @@ jobs:
         grep GOLANG "$GITHUB_WORKSPACE/configs/toolchain.config" || true
 
     - name: Install LLVM toolchain
-      if: github.event.inputs.ADDITIONAL_PACKAGES == 'all-sbwml' || github.event.inputs.ADDITIONAL_PACKAGES == 'daede-kenzok8'
+      if: github.event.inputs.ADDITIONAL_PACKAGES == 'all-small' || github.event.inputs.ADDITIONAL_PACKAGES == 'daede-kenzok8'
       uses: sbwml/actions@install-llvm
 
     # action 只跑了一句 clang --version：既不做完整性校验，也不确认 bpf.mk 实际
     # 要的另外四件（llc / opt / llvm-dis / llvm-strip）和 BPF 后端在不在。
     # 缺了会在十几分钟后的包编译里报 "xxx-not-found"，这里几行提前失败。
     - name: Verify LLVM toolchain
-      if: github.event.inputs.ADDITIONAL_PACKAGES == 'all-sbwml' || github.event.inputs.ADDITIONAL_PACKAGES == 'daede-kenzok8'
+      if: github.event.inputs.ADDITIONAL_PACKAGES == 'all-small' || github.event.inputs.ADDITIONAL_PACKAGES == 'daede-kenzok8'
       run: |
         for t in clang llc opt llvm-dis llvm-strip; do
           [ -x "/opt/clang/bin/$t" ] || { echo "错误：缺少 /opt/clang/bin/$t" >&2; exit 1; }

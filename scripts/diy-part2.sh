@@ -20,14 +20,13 @@
 # ---------------------------------------------------------------------------
 # 上游仓库地址（换镜像或换分支改这里）
 # ---------------------------------------------------------------------------
-SBWML_REPO="https://github.com/sbwml/openwrt_helloworld"
 SSRP_REPO="https://github.com/fw876/helloworld"
 PW1_REPO="https://github.com/Openwrt-Passwall/openwrt-passwall"
 PW2_REPO="https://github.com/Openwrt-Passwall/openwrt-passwall2"
 PWP_REPO="https://github.com/Openwrt-Passwall/openwrt-passwall-packages"
 MosDNS_REPO="https://github.com/sbwml/luci-app-mosdns"
 NIKKI_REPO="https://github.com/nikkinikki-org/OpenWrt-nikki"
-KSMALL_REPO="https://github.com/kenzok8/small"
+SMALL_REPO="https://github.com/kenzok8/small"
 KDAE_REPO="https://github.com/kenzok8/openwrt-daede"
 
 # ---------------------------------------------------------------------------
@@ -162,8 +161,9 @@ case "$ADDITIONAL_PACKAGES" in
   helloworld)
     ADDITIONAL_CONFIGS+=(helloworld.config)
     git clone --depth=1 -b dev "$SSRP_REPO" package/helloworld
-	# 需要 Go/Rust 交叉编译的核心换成预编译版，省掉 CI 上的编译时间
-	replace_from_repo "$SBWML_REPO" package/helloworld v2ray-geodata kcptun shadowsocks-rust shadow-tls tuic-client naiveproxy
+	# 需要 Go/Rust 交叉编译的核心换成 small 仓库的预编译版，省掉 CI 上的编译时间
+	# （small 仓库没有 kcptun，保留 feeds/packages 自带的 kcptun）
+	replace_from_repo "$SMALL_REPO" package/helloworld v2ray-geodata shadowsocks-rust shadow-tls tuic-client naiveproxy
 	remove_upx_calls package/helloworld/mihomo package/helloworld/xray-core
 	git clone --depth=1 -b v5 "$MosDNS_REPO" package/mosdns
 	rm -rf package/helloworld/mosdns
@@ -178,7 +178,7 @@ case "$ADDITIONAL_PACKAGES" in
     rm -rf package/passwall-packages/smartdns && echo "Removed passwall-packages/smartdns"
     # 两个面板在 feeds 里也各有一份同名包，先删掉，只保留刚克隆进来的
     rm -rf feeds/luci/applications/{luci-app-passwall,luci-app-passwall2}
-    replace_from_repo "$SBWML_REPO" package/passwall-packages shadowsocks-rust shadow-tls
+    replace_from_repo "$SMALL_REPO" package/passwall-packages shadowsocks-rust shadow-tls
     remove_feed_duplicates package/passwall-packages
     ;;
   passwall2)
@@ -188,39 +188,31 @@ case "$ADDITIONAL_PACKAGES" in
     # 同上：去掉重名的 smartdns，并清掉 feeds 里的两个面板
     rm -rf package/passwall-packages/smartdns && echo "Removed passwall-packages/smartdns"
     rm -rf feeds/luci/applications/{luci-app-passwall,luci-app-passwall2}
-    replace_from_repo "$SBWML_REPO" package/passwall-packages shadowsocks-rust shadow-tls
+    replace_from_repo "$SMALL_REPO" package/passwall-packages shadowsocks-rust shadow-tls
     remove_feed_duplicates package/passwall-packages
     ;;
   nikki)
     ADDITIONAL_CONFIGS+=(nikki.config)
     git clone --depth=1 "$NIKKI_REPO" package/nikki
-    # 如果要使用mihomo-alpha，请rm -rf package/nikki/mihomo-meta
     remove_feed_duplicates package/nikki
     ;;
-  all-sbwml)
+  all-small)
     # 一次装齐：五份片段按顺序追加，后追加的同名项覆盖先追加的
-    ADDITIONAL_CONFIGS+=(helloworld.config passwall.config passwall2.config nikki.config extra-sbwml.config)
-    git clone --depth=1 "$SBWML_REPO" package/helloworld
-    git clone --depth=1 -b v5 "$MosDNS_REPO" package/mosdns
-    remove_feed_duplicates package/mosdns
-    rm -rf package/helloworld/smartdns && echo "Removed package/helloworld/smartdns"
-    # 如果要使用mihomo-alpha，请rm -rf package/helloworld/mihomo-meta
-    remove_feed_duplicates package/helloworld
+    ADDITIONAL_CONFIGS+=(helloworld.config passwall.config passwall2.config nikki.config daede-kenzok8.config extra-small.config)
+    git clone --depth=1 "$SMALL_REPO" package/small
+    remove_feed_duplicates package/small
     ;;
   daede-kenzok8)
     ADDITIONAL_CONFIGS+=(daede-kenzok8.config)
     git clone --depth=1 "$KDAE_REPO" package/daede
     rm -rf package/daede/{ci,docs,scripts,.github}
-    replace_from_repo "$KSMALL_REPO" package/daede v2ray-geodata
+    replace_from_repo "$SMALL_REPO" package/daede v2ray-geodata
     rm -rf feeds/luci/applications/{luci-app-dae,luci-app-daed} \
       && echo "removed feeds/luci/applications/luci-app-dae,luci-app-daed"
     remove_feed_duplicates package/daede
     ;;
   *)
-    # none：不附加插件集时，kmod-tun、kmod-warp 没人用，从配置里删掉省内核体积
-    sed -i "/CONFIG_PACKAGE_kmod-tun/d" "$CONFIG_PATH"
-    sed -i "/CONFIG_PACKAGE_kmod-warp/d" "$CONFIG_PATH"
-    echo "Additional packages: none, removed kmod-tun and kmod-warp in $CONFIG_PATH"
+    echo "Additional packages: none"
     ;;
 esac
 

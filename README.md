@@ -64,7 +64,7 @@
 | Initialization environment | 先删掉 runner 上无关的预装 SDK（约 20 GB），再由 `scripts/init.sh` 装依赖：固定 `gcc-13`、74 个 apt 包，现场编译 `padjffs2` 与 `po2lmo`；仅支持 Ubuntu 24.04 (noble) | 15 min |
 | Setup Go toolchain | `actions/setup-go@v7`，`go-version: oldstable`；只取 `GOROOT` 供下一步使用（脚本不再装 Go） | - |
 | Configure golang-bootstrap | `scripts/golang.sh` 把 setup-go 的 `GOROOT` 写进 `configs/toolchain.config` 的 `CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT`，跳过 golang 包的五级自举 | - |
-| Install / Verify LLVM toolchain | 仅 `all-sbwml` / `daede-kenzok8` 档执行：`sbwml/actions@install-llvm` 把 clang 解到 `/opt/clang`，随后校验 `llc/opt/llvm-dis/llvm-strip` 与 `--target=bpfel` 可用；`CONFIG_BPF_TOOLCHAIN_HOST(_PATH)` 静态写在 `configs/toolchain.config` | - |
+| Install / Verify LLVM toolchain | 仅 `all-small` / `daede-kenzok8` 档执行：`sbwml/actions@install-llvm` 把 clang 解到 `/opt/clang`，随后校验 `llc/opt/llvm-dis/llvm-strip` 与 `--target=bpfel` 可用；`CONFIG_BPF_TOOLCHAIN_HOST(_PATH)` 静态写在 `configs/toolchain.config` | - |
 | Install latest UPX | `crazy-max/ghaction-upx@v4`（latest），供上游 Makefile 里仍保留 `upx` 调用的包使用 | - |
 | Clone source code | 按 `REPO` 选仓库与配置，`git clone -b openwrt-24.10-6.6 --depth=1` 到 `/workdir/ImmortalWrt` 并软链回工作区 | - |
 | Apply patches | 按文件名顺序对 `patch/<REPO>/*.patch` 执行 `patch -p1 --batch --forward`；目录不存在或没有 `.patch` 时打印提示并跳过（当前仓库未按源码仓库放补丁） | - |
@@ -189,6 +189,7 @@ make menuconfig && make defconfig
 - [P3TERX/Actions-OpenWrt](https://github.com/P3TERX/Actions-OpenWrt) 与[中文教程](https://p3terx.com/archives/build-openwrt-with-github-actions.html)
 - [padavanonly/immortalwrt-mt798x-6.6](https://github.com/padavanonly/immortalwrt-mt798x-6.6)、[Yuzhii0718/immortalwrt-mt798x-6.6-padavanonly](https://github.com/Yuzhii0718/immortalwrt-mt798x-6.6-padavanonly)
 - [jerrykuku/luci-theme-argon](https://github.com/jerrykuku/luci-theme-argon)、[Ljzkirito/smartdns-openwrt](https://github.com/Ljzkirito/smartdns-openwrt)（`lite` 分支，预编译包取自 PikuZheng 的 `with_ui` 发行版）
+- [kenzok8/small](https://github.com/kenzok8/small)（附加插件集 / 代理插件仓库，`all-small` 档）
 - [sbwml/packages_lang_golang](https://github.com/sbwml/packages_lang_golang)、[sbwml/packages_lang_rust](https://github.com/sbwml/packages_lang_rust)
 - [HiGarfield/cachewrtbuild](https://github.com/HiGarfield/cachewrtbuild)、[ophub/delete-releases-workflows](https://github.com/ophub/delete-releases-workflows)
 - [softprops/action-gh-release](https://github.com/softprops/action-gh-release)、[actions/upload-artifact](https://github.com/actions/upload-artifact)
