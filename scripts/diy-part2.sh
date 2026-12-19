@@ -163,10 +163,6 @@ case "$ADDITIONAL_PACKAGES" in
     replace_from_repo "$SMALL_REPO" package/helloworld v2ray-geodata shadowsocks-rust shadow-tls tuic-client naiveproxy
     # 这两个核心的 Makefile 里带 upx 压缩，去掉后既省一次宿主工具构建，也免了运行时解压
     remove_upx_calls package/helloworld/mihomo package/helloworld/xray-core
-    git clone --depth=1 -b openwrt-21.02 "$MosDNS_REPO" package/mosdns
-    # 上游仓库里也带一份 mosdns，与刚克隆的 package/mosdns 重名
-    rm -rf package/helloworld/mosdns
-    remove_feed_duplicates package/mosdns
     remove_feed_duplicates package/helloworld
     ;;
   passwall)
