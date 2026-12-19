@@ -26,8 +26,8 @@ PW2_REPO="https://github.com/Openwrt-Passwall/openwrt-passwall2"
 PWP_REPO="https://github.com/Openwrt-Passwall/openwrt-passwall-packages"
 MosDNS_REPO="https://github.com/sbwml/luci-app-mosdns"
 NIKKI_REPO="https://github.com/nikkinikki-org/OpenWrt-nikki"
-SMALL_REPO="https://github.com/kenzok8/small"
 KDAE_REPO="https://github.com/kenzok8/openwrt-daede"
+SMALL_REPO="https://github.com/kenzok8/small"
 
 # ---------------------------------------------------------------------------
 # 删掉 feeds 中与本地克隆重复的包
