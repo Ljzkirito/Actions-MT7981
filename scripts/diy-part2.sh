@@ -224,12 +224,6 @@ case "$ADDITIONAL_PACKAGES" in
     git clone --depth=1 "$NIKKI_REPO" package/nikki
     remove_feed_duplicates package/nikki
     ;;
-  all-small)
-    # 一次装齐：五份片段按顺序追加，后追加的同名项覆盖先追加的
-    ADDITIONAL_CONFIGS+=(helloworld.config passwall.config passwall2.config nikki.config honk-kenzok8.config extra-small.config)
-    git clone --depth=1 "$SMALL_REPO" package/small
-    remove_feed_duplicates package/small
-    ;;
   honk-kenzok8)
     ADDITIONAL_CONFIGS+=(honk-kenzok8.config)
     git clone --depth=1 "$KHONK_REPO" package/honk
@@ -245,6 +239,11 @@ case "$ADDITIONAL_PACKAGES" in
     rm -rf feeds/luci/applications/{luci-app-dae,luci-app-daed} \
       && echo "removed feeds/luci/applications/luci-app-dae,luci-app-daed"
     remove_feed_duplicates package/daede
+    ;;
+  all-small)
+    ADDITIONAL_CONFIGS+=(small.config)
+    git clone --depth=1 "$SMALL_REPO" package/small
+    remove_feed_duplicates package/small
     ;;
   *)
     echo "Additional packages: none"
