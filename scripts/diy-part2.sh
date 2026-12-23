@@ -79,6 +79,29 @@ remove_upx_calls() {
 }
 
 # ---------------------------------------------------------------------------
+# 把 homeproxy 的 sing-box 依赖从 full 改指 tiny 版
+# ---------------------------------------------------------------------------
+# small 仓库的 luci-app-homeproxy 在 LUCI_DEPENDS 里写死 +sing-box（full 变体），
+# 并带 LUCI_EXTRA_DEPENDS:=sing-box (>=1.15.0_beta1-r1)。只要选中 homeproxy，
+# Kconfig 就会把 full 版 CONFIG_PACKAGE_sing-box 重新拉起来，与已选中的
+# sing-box-tiny 冲突，package/install 阶段报：
+#   check_conflicts_for: The following packages conflict with sing-box: sing-box-tiny
+#   opkg_install_cmd: Cannot install package luci-app-homeproxy / sing-box
+# tiny 版 PROVIDES:=sing-box，安装的二进制同样是 /usr/bin/sing-box，因此把依赖
+# 改指 sing-box-tiny 即可；LUCI_EXTRA_DEPENDS 是虚包名 + 版本约束，opkg 对不带
+# 版本的虚包不保证满足，这里直接删掉（实际版本由本次构建的 sing-box-tiny 固定给出）。
+point_homeproxy_to_sing_box_tiny() {
+  local mk="$1/luci-app-homeproxy/Makefile"
+  if [ ! -f "$mk" ]; then
+    echo "跳过 homeproxy 依赖修正（找不到 $mk）"
+    return 0
+  fi
+  sed -i -e 's/+sing-box\b/+sing-box-tiny/' -e '/^LUCI_EXTRA_DEPENDS:=/d' "$mk"
+  grep -nE '^LUCI_(DEPENDS|EXTRA_DEPENDS)|sing-box' "$mk" || true
+  echo "已把 $mk 的 sing-box 依赖改指 sing-box-tiny"
+}
+
+# ---------------------------------------------------------------------------
 # 用上游仓库里的同名包覆盖本地包
 # ---------------------------------------------------------------------------
 # 用法：replace_from_repo <仓库地址> <目标目录> <包名>...
@@ -209,6 +232,8 @@ case "$ADDITIONAL_PACKAGES" in
     ADDITIONAL_CONFIGS+=(small.config)
     git clone --depth=1 "$SMALL_REPO" package/small
     remove_feed_duplicates package/small
+    # small.config 选的是 sing-box-tiny，homeproxy 必须跟着改依赖，否则 full 版会被拉起来互斥
+    point_homeproxy_to_sing_box_tiny package/small
     ;;
   *)
     echo "Additional packages: none"
