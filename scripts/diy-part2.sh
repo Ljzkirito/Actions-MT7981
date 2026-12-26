@@ -114,6 +114,31 @@ point_small_to_sing_box_tiny() {
 }
 
 # ---------------------------------------------------------------------------
+# 精简 small 仓库 sing-box full 变体的构建标签
+# ---------------------------------------------------------------------------
+# 上游 full 变体写死一整排 tag，这里按需删掉不需要的，只留
+#   http2legacy,with_quic,with_utls
+# 去掉：with_acme / with_clash_api / with_dhcp / with_gvisor / with_tailscale /
+#       with_wireguard。上游若改了这行内容则跳过并提示，不盲目改。
+trim_sing_box_full_tags() {
+  local mk="$1/sing-box/Makefile"
+  local old='GO_PKG_TAGS:=http2legacy,with_acme,with_clash_api,with_dhcp,with_gvisor,with_quic,with_tailscale,with_utls,with_wireguard'
+  local new='GO_PKG_TAGS:=http2legacy,with_quic,with_utls'
+  if [ ! -f "$mk" ]; then
+    echo "跳过 sing-box full tags 精简（找不到 $mk）"
+    return 0
+  fi
+  if grep -qF "$old" "$mk"; then
+    sed -i "s|$old|$new|" "$mk"
+    grep -n "GO_PKG_TAGS" "$mk" | head -3
+    echo "已把 $mk 的 full 变体构建标签精简为 http2legacy,with_quic,with_utls"
+  else
+    echo "未在 $mk 找到预期的 full 变体 GO_PKG_TAGS 行（上游可能已变更），跳过"
+    grep -n "GO_PKG_TAGS" "$mk" | head -5 || true
+  fi
+}
+
+# ---------------------------------------------------------------------------
 # 用上游仓库里的同名包覆盖本地包
 # ---------------------------------------------------------------------------
 # 用法：replace_from_repo <仓库地址> <目标目录> <包名>...
@@ -247,6 +272,8 @@ case "$ADDITIONAL_PACKAGES" in
     # small.config 选的是 sing-box-tiny：homeproxy/passwall2/passwall/momo 写死依赖
     # full 版 sing-box，必须全部改指 tiny，否则 full 版会被拉起来互斥
     point_small_to_sing_box_tiny package/small
+    # full 变体只保留 http2legacy,with_quic,with_utls，去掉其余可精简 tag
+    trim_sing_box_full_tags package/small
     ;;
   *)
     echo "Additional packages: none"
