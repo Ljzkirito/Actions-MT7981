@@ -169,10 +169,11 @@ git clone https://github.com/sbwml/packages_lang_rust feeds/packages/lang/rust
 # 每个仓库克隆到 package/ 下自己的目录（构建会递归扫描 package/）。feeds 里
 # 安装过的同名包会被删掉，保证本地这份是唯一的一份。
 ADDITIONAL_PACKAGES="${ADDITIONAL_PACKAGES:-none}"
-# toolchain.config 放的是构建时才有的绝对路径（宿主 Go 的 GOROOT、LLVM/Clang 前缀），
-# 由工作流的 Install LLVM toolchain / Configure golang-bootstrap 两步提前写进这个
-# 片段。它跟档位无关、所有档位都要带：丢了 golang 那行会退回五级自举，丢了 BPF
-# 那两行则是 dae/daed 编译 eBPF 时找不到 clang。排在第一位，片段内容顺序不影响取值。
+# toolchain.config 放的是静态 LLVM 开关与构建时才有的宿主 Go GOROOT：
+# LLVM（CONFIG_BPF_TOOLCHAIN_HOST=y）由初始化阶段的 init.sh 从官方源装好并软链，
+# GOLANG 那行由工作流的 Configure golang-bootstrap 提前写进这个片段。它跟档位无关、
+# 所有档位都要带：丢了 golang 那行会退回五级自举，丢了 BPF 开关则是 dae/daed
+# 编译 eBPF 时找不到 clang。排在第一位，片段内容顺序不影响取值。
 ADDITIONAL_CONFIGS=(toolchain.config)
 
 # 本脚本的工作目录是 ImmortalWrt/（工作流先 cd 进去再调用），但 CONFIG_FILE
