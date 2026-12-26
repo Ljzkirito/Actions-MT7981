@@ -7,8 +7,10 @@
 #   - 只保留 noble 的 apt 源与依赖
 #   - 去掉 Debian / 其它 Ubuntu 分支（bionic/focal/jammy/...）
 #   - 去掉国内网络（CHN_NET）判断与国内镜像，runner 不在大陆
-#   - 去掉了 runner 已经预装的 clang/llvm、git-core PPA、cli.github.com 源，
-#     以及 apt-transport-https/gnupg2 这类 noble 已内置的包
+#   - 去掉上游脚本的第三方源（git-core PPA、cli.github.com、上游 LLVM 源等）和
+#     apt-transport-https/gnupg2 这类 noble 已内置的包，统一只使用 noble 官方源
+#   - LLVM：固定安装 noble 官方源的 LLVM 20（clang-20 / llvm-20 / lld-20），
+#     软链到 /usr/bin 并校验 BPF 后端，取代原来的 sbwml/actions@install-llvm
 #   - 不再安装 go：由 workflow 的 actions/setup-go 提供，脚本里不装包、
 #     也不往 /usr/bin 建软链
 #   - 不单独装 node：apt 的 uglifyjs 依赖 nodejs，装它就顺带把 node 拉进来
@@ -54,10 +56,10 @@ UBUNTU_CODENAME="$VERSION_CODENAME"
 # —— GCC 14 起 C23 成为默认，implicit-function-declaration 变成 error，
 # 会把 24.10 的 host 工具（m4/bison/gmp/mpfr、elfutils、bc 等）大面积编译失败。
 #
-# 不需要 LLVM/Clang：本构建链路（arm64 musl 交叉工具链 + 6.6 内核）没有任何
-# 一步调用 clang，脚本里不装任何 llvm 包。daede-kenzok8 / all-small 档那几个
-# `clang -target bpf` 由工作流的 Install LLVM toolchain 步骤提供（sbwml/actions
-# @install-llvm 解到 /opt/clang），也不在这里装。
+# LLVM/Clang：本构建链路（arm64 musl 交叉工具链 + 6.6 内核）平时不调用 clang；
+# 只有 daede-kenzok8 / all-small 档的 eBPF 包（dae / daed / bpf-headers）需要，
+# 由下文单独一段从 noble 官方源安装 LLVM 20 并软链到 /usr/bin（不再依赖工作流的
+# sbwml/actions@install-llvm）。
 # ---------------------------------------------------------------------------
 GCC_VERSION="13"
 
@@ -104,6 +106,41 @@ for i in "gcc-$GCC_VERSION" "g++-$GCC_VERSION" "gcc-ar-$GCC_VERSION" \
 done
 ln -svf "/usr/bin/g++" "/usr/bin/c++"
 [ -e "/usr/include/asm" ] || ln -svf "/usr/include/$(gcc -dumpmachine)/asm" "/usr/include/asm"
+
+# ---------------------------------------------------------------------------
+# LLVM 工具链（noble 官方源，版本写死 20）
+#
+# 固定装 clang-20 / llvm-20 / lld-20（20.1.2，来自 noble-updates +
+# noble-security 的 universe），不随源里新增版本漂移；把 /usr/lib/llvm-20/bin/*
+# 软链到 /usr/bin、/usr/lib/llvm -> llvm-20。
+# include/bpf.mk 在 CONFIG_BPF_TOOLCHAIN_HOST=y 时按 clang 主版本号找
+# opt-20 / llc-20 / llvm-dis-20 / llvm-strip-20，正好命中官方包自带的带版本号软链。
+# ---------------------------------------------------------------------------
+echo "[INFO] Installing LLVM 20 toolchain from Ubuntu official repos..."
+LLVM_VERSION="20"
+apt-get "${APT_OPTS[@]}" install \
+	"clang-$LLVM_VERSION" "llvm-$LLVM_VERSION" "lld-$LLVM_VERSION" \
+	"libclang-$LLVM_VERSION-dev" "liblld-$LLVM_VERSION-dev"
+
+LLVM_BIN="/usr/lib/llvm-$LLVM_VERSION/bin"
+[ -x "$LLVM_BIN/clang" ] || { echo "[ERROR] LLVM $LLVM_VERSION 安装不完整：缺少 $LLVM_BIN/clang" >&2; exit 1; }
+for i in "$LLVM_BIN"/*; do
+	ln -svf "$i" "/usr/bin/${i##*/}"
+done
+ln -svf "/usr/lib/llvm-$LLVM_VERSION" "/usr/lib/llvm"
+
+for t in clang "clang-$LLVM_VERSION" clang++ opt "opt-$LLVM_VERSION" \
+	llc "llc-$LLVM_VERSION" llvm-dis "llvm-dis-$LLVM_VERSION" \
+	llvm-strip "llvm-strip-$LLVM_VERSION"; do
+	command -v "$t" >/dev/null || { echo "[ERROR] 缺少 /usr/bin/$t" >&2; exit 1; }
+done
+/usr/bin/clang --version | head -n 1
+/usr/bin/clang --target=bpfel -dM -E - </dev/null >/dev/null
+/usr/bin/llc --version | grep -Eq '^[[:space:]]+bpf(el|eb)?([[:space:]]|$)' || {
+	echo "[ERROR] LLVM $LLVM_VERSION 缺少 BPF 后端" >&2
+	/usr/bin/llc --version
+	exit 1
+}
 
 echo "[INFO] Installing prebuilt host utilities..."
 

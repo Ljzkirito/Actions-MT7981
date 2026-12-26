@@ -61,10 +61,9 @@
 | --- | --- | --- |
 | Check Server Performance | 打印 CPU/内存/磁盘信息（整盘按 `lsblk -d` 计数） | - |
 | Checkout | 检出本仓库 | - |
-| Initialization environment | 先删掉 runner 上无关的预装 SDK（约 20 GB），再由 `scripts/init.sh` 装依赖：固定 `gcc-13`、74 个 apt 包，现场编译 `padjffs2` 与 `po2lmo`；仅支持 Ubuntu 24.04 (noble) | 15 min |
+| Initialization environment | 先删掉 runner 上无关的预装 SDK（约 20 GB），再由 `scripts/init.sh` 装依赖：固定 `gcc-13`、74 个 apt 包，从 noble 官方源固定安装 LLVM 20（clang-20 / llvm-20 / lld-20，软链到 `/usr/bin` 并校验 BPF 后端），现场编译 `padjffs2` 与 `po2lmo`；仅支持 Ubuntu 24.04 (noble) | 20 min |
 | Setup Go toolchain | `actions/setup-go@v7`，`go-version: oldstable`；只取 `GOROOT` 供下一步使用（脚本不再装 Go） | - |
 | Configure golang-bootstrap | `scripts/golang.sh` 把 setup-go 的 `GOROOT` 写进 `configs/toolchain.config` 的 `CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT`，跳过 golang 包的五级自举 | - |
-| Install / Verify LLVM toolchain | 仅 `all-small` / `daede-kenzok8` 档执行：`sbwml/actions@install-llvm` 把 clang 解到 `/opt/clang`，随后校验 `llc/opt/llvm-dis/llvm-strip` 与 `--target=bpfel` 可用；`CONFIG_BPF_TOOLCHAIN_HOST(_PATH)` 静态写在 `configs/toolchain.config` | - |
 | Install latest UPX | `crazy-max/ghaction-upx@v4`（latest），供上游 Makefile 里仍保留 `upx` 调用的包使用 | - |
 | Clone source code | 按 `REPO` 选仓库与配置，`git clone -b openwrt-24.10-6.6 --depth=1` 到 `/workdir/ImmortalWrt` 并软链回工作区 | - |
 | Apply patches | 按文件名顺序对 `patch/<REPO>/*.patch` 执行 `patch -p1 --batch --forward`；目录不存在或没有 `.patch` 时打印提示并跳过（当前仓库未按源码仓库放补丁） | - |
@@ -122,7 +121,7 @@
 
 其余 `*.config` 是**配置片段**，由 `diy-part2.sh` 追加到主配置尾部，顺序即 `ADDITIONAL_CONFIGS` 里的顺序；`none` 档只追加 `toolchain.config`，并会从主配置里删掉 `kmod-tun`、`kmod-warp`。
 
-`toolchain.config` 比较特殊：`CONFIG_BPF_TOOLCHAIN_HOST(_PATH)` 是**静态**两行（前缀固定 `/opt/clang`，由工作流的 `sbwml/actions@install-llvm` 决定），`CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT` 由 `golang.sh` 在构建时追加（GOROOT 只有跑起来才知道），所以它排在 `ADDITIONAL_CONFIGS` 第一位、所有档位都带。
+`toolchain.config` 比较特殊：`CONFIG_BPF_TOOLCHAIN_HOST=y` 是**静态**一行（`_HOST_PATH` 留空，BPF 工具链走默认 `PATH`；工具本身由 `scripts/init.sh` 从 noble 官方源固定安装 LLVM 20 并软链到 `/usr/bin`），`CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT` 由 `golang.sh` 在构建时追加（GOROOT 只有跑起来才知道），所以它排在 `ADDITIONAL_CONFIGS` 第一位、所有档位都带。
 
 ### 补丁说明
 
