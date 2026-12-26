@@ -269,6 +269,8 @@ case "$ADDITIONAL_PACKAGES" in
     ADDITIONAL_CONFIGS+=(small.config)
     git clone --depth=1 "$SMALL_REPO" package/small
     remove_feed_duplicates package/small
+    rm -rf feeds/luci/applications/{luci-app-dae,luci-app-daed} \
+      && echo "removed feeds/luci/applications/luci-app-dae,luci-app-daed"
     # full 变体只保留 http2legacy,with_quic,with_utls，去掉其余可精简 tag
     trim_sing_box_full_tags package/small
     ;;
