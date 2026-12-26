@@ -358,9 +358,7 @@ jobs:
         ### qihoo_360t7（原厂 108M 布局）
         - 分区：spi-nand0 = 1024k(bl2) + 512k(u-boot-env) + 2M(Factory) + 2M(fip) + ubi@0x580000(108M) + 尾部 config/factory/log
         - UBI 内为 fit 卷（内核 + squashfs 打成 FIT，root=/dev/fit0），与 21.02 的 kernel/rootfs 经典 UBI 不通用，不能直接 sysupgrade
-        - 引导器必须用本构建的 preloader.bin（spim-nand-ddr3-1866）+ bl31-uboot.fip；原厂/hanwckf U-Boot 读不懂 fit 卷
-        - 从 21.02 108M 升级：换 BL2 + FIP，U-Boot 里 Initialize environment 或 ubi_format 重建 UBI，再用 Web recovery 刷 *-qihoo_360t7-squashfs-sysupgrade.itb
-        - Factory 在固定分区（0x180000，eeprom 0x0 / MAC 0x8000），本条路径无需 ubi_factory.bin；详见仓库 README「分区布局与刷写」
+        - 建议使用 https://github.com/Yuzhii0718/bl-mt798x-dhcpd
 
         ### qihoo_360t7-ubi (全盘 UBI，与 21.02 的 108M 布局不通用)
         - 分区：spi-nand0 = 1024k(bl2) + ubi(127M)，UBI 内含 factory / fip / fit / ubootenv / ubootenv2 五个卷
