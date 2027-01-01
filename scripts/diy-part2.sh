@@ -210,6 +210,10 @@ WORKSPACE="${GITHUB_WORKSPACE:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}
 CONFIG_PATH="$WORKSPACE/configs/$CONFIG_FILE"
 [ -f "$CONFIG_PATH" ] || { echo "错误：找不到配置文件 $CONFIG_PATH" >&2; exit 1; }
 
+# 全部引入mosdns
+git clone --depth=1 -b v5 "$MosDNS_REPO" package/mosdns
+remove_feed_duplicates package/mosdns
+
 case "$ADDITIONAL_PACKAGES" in
   helloworld)
     ADDITIONAL_CONFIGS+=(helloworld.config)
@@ -218,9 +222,7 @@ case "$ADDITIONAL_PACKAGES" in
 	# （small 仓库没有 kcptun，保留 feeds/packages 自带的 kcptun）
 	replace_from_repo "$SMALL_REPO" package/helloworld v2ray-geodata shadowsocks-rust shadow-tls tuic-client naiveproxy
 	remove_upx_calls package/helloworld/mihomo package/helloworld/xray-core
-	git clone --depth=1 -b v5 "$MosDNS_REPO" package/mosdns
 	rm -rf package/helloworld/mosdns
-	remove_feed_duplicates package/mosdns
 	remove_feed_duplicates package/helloworld
     ;;
   passwall)
@@ -268,6 +270,7 @@ case "$ADDITIONAL_PACKAGES" in
   all-small)
     ADDITIONAL_CONFIGS+=(small.config)
     git clone --depth=1 "$SMALL_REPO" package/small
+    rm -rf package/small/{mosdns,geo2txt,luci-app-mosdns}
     remove_feed_duplicates package/small
     rm -rf feeds/luci/applications/{luci-app-dae,luci-app-daed} \
       && echo "removed feeds/luci/applications/luci-app-dae,luci-app-daed"
